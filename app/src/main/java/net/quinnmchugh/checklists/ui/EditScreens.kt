@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.Serializable
 import net.quinnmchugh.checklists.R
+import net.quinnmchugh.checklists.core.DocumentSection
 import net.quinnmchugh.checklists.core.DraftItem
 import net.quinnmchugh.checklists.core.ListDraft
 import net.quinnmchugh.checklists.core.WatchContent
@@ -79,6 +81,37 @@ data class TextDraft(val list: String, val source: String, val text: String)
  * @property hasFailed Whether the changes are not saved for another reason.
  */
 data class SaveStatus(val problem: SyncProblem? = null, val hasFailed: Boolean = false)
+
+/** A line of the item editor. */
+private sealed interface EditorRow {
+    val key: Any
+
+    data class Section(val section: DocumentSection) : EditorRow {
+        override val key get() = "$SECTION_KEY${section.number}"
+    }
+
+    data class Item(val item: DraftItem) : EditorRow {
+        override val key get() = item.key
+    }
+}
+
+private const val SECTION_KEY = "section "
+
+/**
+ * Lists the lines of the editor. Sections without items are there too, so that items can be moved into them.
+ *
+ * Args:
+ *   draft: The items.
+ *   hidden: The keys of items to leave out.
+ */
+private fun rowsOf(draft: ListDraft, hidden: Set<Int> = emptySet()): List<EditorRow> {
+    val items = draft.items.filter { it.key !in hidden }.groupBy { it.section }
+    val hasHeadings = draft.sections.any { it.heading != null }
+    return draft.sections.flatMap { section ->
+        listOfNotNull(EditorRow.Section(section).takeIf { hasHeadings }) +
+            items[section.number].orEmpty().map { EditorRow.Item(it) }
+    }
+}
 
 /**
  * Edits the items of a list.
@@ -106,6 +139,8 @@ fun EditItemsScreen(
     // While an item is dragged, those nested in it are hidden, because they move with it
     var draggedKey by remember { mutableStateOf<Int?>(null) }
     val currentDraft by rememberUpdatedState(draft)
+    // The item that is about to get another section
+    var movingKey by rememberSaveable { mutableStateOf<Int?>(null) }
     var isAskingAboutEmptied by rememberSaveable { mutableStateOf(false) }
 
     fun change(result: Pair<ListDraft, Int>, oldKey: Int?) {
@@ -128,22 +163,29 @@ fun EditItemsScreen(
     EditorScaffold(draft.list, status, !draft.isUnchanged, snackbar, onDiscard, onDone = ::leave) {
         val reorder = rememberReorderableLazyListState(scroll) { from, to ->
             val key = from.key as? Int ?: return@rememberReorderableLazyListState
-            val target = to.key as? Int ?: return@rememberReorderableLazyListState
-            onChange(currentDraft.dragged(key, target))
+            val moved = when (val target = to.key) {
+                is Int -> currentDraft.dragged(key, target)
+                is String -> currentDraft.draggedPast(key, target.removePrefix(SECTION_KEY).toInt())
+                else -> return@rememberReorderableLazyListState
+            }
+            onChange(moved)
         }
         val nested = draggedKey?.let(draft::nestedIn).orEmpty()
-        val rows = draft.items.filter { it.key !in nested }
         LazyColumn(Modifier.weight(1f), scroll, PaddingValues(vertical = 8.dp)) {
-            rows.forEachIndexed { index, item ->
-                if (item.section != (rows.getOrNull(index - 1)?.section ?: 0) && item.heading != null) {
-                    item(key = "heading ${item.section}") { SectionHeading(item.heading) }
-                }
-                item(key = item.key) { ReorderableItem(reorder, key = item.key) { isDragging ->
+            items(rowsOf(draft, hidden = nested), key = { it.key }) { row ->
+                ReorderableItem(reorder, key = row.key) { isDragging ->
+                    val item = when (row) {
+                        is EditorRow.Section -> {
+                            SectionHeading(sectionName(LocalResources.current, row.section.heading))
+                            return@ReorderableItem
+                        }
+                        is EditorRow.Item -> row.item
+                    }
                     Surface(shadowElevation = if (isDragging) 4.dp else 0.dp) {
                         EditRow(
                             item = item,
                             handle = { name ->
-                                val moves = movesOf(draft, item.key, onChange)
+                                val moves = movesOf(draft, item.key, onChange) { movingKey = item.key }
                                 if (moves.isEmpty()) {
                                     Spacer(Modifier.size(48.dp))
                                 } else {
@@ -164,7 +206,7 @@ fun EditItemsScreen(
                             onDelete = { delete(item) },
                         )
                     }
-                } }
+                }
             }
             item {
                 TextButton(onClick = { change(draft.withNewItem(), null) }, Modifier.padding(horizontal = 4.dp)) {
@@ -175,6 +217,16 @@ fun EditItemsScreen(
         }
     }
 
+    draft.items.firstOrNull { it.key == movingKey }?.let { item ->
+        SectionDialog(
+            name = item.text.ifBlank { stringResource(R.string.empty_item) },
+            sections = draft.otherSections(item.key),
+            onCancel = { movingKey = null },
+        ) {
+            movingKey = null
+            onChange(draft.movedTo(item.key, it.number))
+        }
+    }
     if (isAskingAboutEmptied) {
         val count = draft.emptiedItems.size
         DeleteDialog(
@@ -223,17 +275,31 @@ private fun OfferUndo(
 @Composable
 private fun ScrollToNewItem(draft: ListDraft, focusKey: Int?, scroll: LazyListState) {
     LaunchedEffect(focusKey) {
-        val index = draft.items.indexOfFirst { it.key == focusKey }
+        val index = rowsOf(draft).indexOfFirst { it.key == focusKey }
         val isVisible = scroll.layoutInfo.visibleItemsInfo.any { it.key == focusKey }
-        // Headings are rows too
-        val headings = draft.items.take(index + 1).filter { it.heading != null }.distinctBy { it.section }.size
-        if (index > 0 && !isVisible) scroll.scrollToItem(index + headings - 1)
+        if (index >= 0 && !isVisible) scroll.scrollToItem((index - 1).coerceAtLeast(0))
     }
 }
 
-private fun movesOf(draft: ListDraft, key: Int, onChange: (ListDraft) -> Unit): List<Pair<Int, () -> Unit>> =
-    listOf(R.string.move_up to draft.movedUp(key), R.string.move_down to draft.movedDown(key))
+/**
+ * Lists the ways to move an item without dragging.
+ *
+ * Args:
+ *   draft: The items.
+ *   key: The item.
+ *   onChange: Takes the changed items.
+ *   onChooseSection: Asks for another section.
+ */
+private fun movesOf(
+    draft: ListDraft,
+    key: Int,
+    onChange: (ListDraft) -> Unit,
+    onChooseSection: () -> Unit,
+): List<Pair<Int, () -> Unit>> {
+    val steps = listOf(R.string.move_up to draft.movedUp(key), R.string.move_down to draft.movedDown(key))
         .mapNotNull { (label, moved) -> moved?.let { label to { onChange(it) } } }
+    return steps + listOfNotNull((R.string.move_to_section to onChooseSection).takeIf { draft.otherSections(key).isNotEmpty() })
+}
 
 @Composable
 private fun EditRow(

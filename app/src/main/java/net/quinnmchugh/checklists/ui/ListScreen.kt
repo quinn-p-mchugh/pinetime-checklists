@@ -35,7 +35,6 @@ import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -99,7 +98,8 @@ fun ListScreen(list: ListUi, fileNames: List<String>, problem: SyncProblem?, act
     val snackbar = remember { SnackbarHostState() }
     var dialog by rememberSaveable { mutableStateOf<ListDialog?>(null) }
     var newItem by rememberSaveable { mutableStateOf("") }
-    var addedItems by remember { mutableIntStateOf(0) }
+    // The items before one was added, until the new one is on the screen
+    var keysBefore by remember { mutableStateOf<Set<ItemKey>?>(null) }
     val notSaved = stringResource(R.string.not_saved)
     val unchecked = stringResource(R.string.unchecked_all)
     val undo = stringResource(R.string.undo)
@@ -109,9 +109,10 @@ fun ListScreen(list: ListUi, fileNames: List<String>, problem: SyncProblem?, act
     fun add(text: String, onAdded: () -> Unit = {}) {
         newItem = ""
         if (text.isBlank()) return onAdded()
+        val keys = list.items.map { it.key }.toSet()
         scope.launch {
             if (actions.onAdd(text)) {
-                addedItems++
+                keysBefore = keys
                 onAdded()
             } else {
                 // The text comes back, unless there is a newer one
@@ -150,7 +151,15 @@ fun ListScreen(list: ListUi, fileNames: List<String>, problem: SyncProblem?, act
     fun leave() = add(newItem, actions.onBack)
 
     BackHandler(onBack = ::leave)
-    LaunchedEffect(addedItems) { if (addedItems > 0) scroll.animateScrollToItem(rows.size) }
+    LaunchedEffect(keysBefore, rows) {
+        val before = keysBefore ?: return@LaunchedEffect
+        val index = rows.indexOfLast { it is ListRow.Item && it.item.key !in before }
+        if (index < 0) return@LaunchedEffect
+        val isVisible = scroll.layoutInfo.visibleItemsInfo.any { it.key == keyOf(rows[index]) }
+        // The progress is above the rows
+        if (!isVisible) scroll.animateScrollToItem(index + 1)
+        keysBefore = null
+    }
     Scaffold(
         topBar = {
             BackTopBar(list.name, ::leave) {
@@ -179,7 +188,7 @@ fun ListScreen(list: ListUi, fileNames: List<String>, problem: SyncProblem?, act
                 item { ListProgress(list, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
                 items(rows, key = ::keyOf) { row ->
                     when (row) {
-                        is ListRow.Heading -> SectionHeading(row.text)
+                        is ListRow.Heading -> SectionHeading(sectionName(resources, row.text))
                         is ListRow.Item -> ItemRow(row.item, onCheckedChange = { check(row.item, it) })
                     }
                 }

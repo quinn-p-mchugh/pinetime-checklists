@@ -30,8 +30,11 @@ data class ItemUi(
 
 /** A line of a list on the screen. */
 sealed interface ListRow {
-    /** @property first The item below the heading. */
-    data class Heading(val text: String, val first: ItemKey) : ListRow
+    /**
+     * @property text The heading. It is empty if it has no text, and null above the items without a heading.
+     * @property first The item below the heading.
+     */
+    data class Heading(val text: String?, val first: ItemKey) : ListRow
     data class Item(val item: ItemUi) : ListRow
 }
 
@@ -67,12 +70,17 @@ data class ListUi(
     val rows: List<ListRow>
         get() {
             val shown = shownItems.map { it.key }.toSet()
-            var heading = ""
+            var heading: String? = null
+            // Without any headings, there is nothing to tell apart
+            var isHeadingDue = items.any { it.heading != null }
             return items.flatMap { item ->
-                heading = item.heading ?: heading
+                if (item.heading != null) {
+                    heading = item.heading
+                    isHeadingDue = true
+                }
                 if (item.key !in shown) return@flatMap emptyList()
-                val above = heading.takeIf { it.isNotEmpty() }?.let { ListRow.Heading(it, item.key) }
-                heading = ""
+                val above = if (isHeadingDue) ListRow.Heading(heading, item.key) else null
+                isHeadingDue = false
                 listOfNotNull(above, ListRow.Item(item))
             }
         }

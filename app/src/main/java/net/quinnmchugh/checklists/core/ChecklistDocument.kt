@@ -31,6 +31,17 @@ data class DocumentItem(
 )
 
 /**
+ * A part of a markdown file that starts with a heading.
+ *
+ * @property number Counts the headings from 1. The part before the first heading is 0.
+ * @property heading The text of the heading. It is empty if the heading has no text, and null for the part before the
+ *   first heading.
+ * @property level How many "#" the heading has.
+ * @property start Where the line of the heading starts in the file's text.
+ */
+data class DocumentSection(val number: Int, val heading: String?, val level: Int, val start: Int)
+
+/**
  * A markdown file with checkboxes.
  *
  * Changes replace only the characters they must, so everything else in the file stays exactly as it was.
@@ -41,8 +52,37 @@ class ChecklistDocument(val source: String) {
     private val lines = splitLines(source)
     private val frontMatter = findFrontMatter(lines)
 
+    /** The headings, in the order of the file. */
+    val headings: List<DocumentSection>
+
     /** The checkbox lines, in the order of the file. */
-    val items: List<DocumentItem> = findItems()
+    val items: List<DocumentItem>
+
+    init {
+        val outline = Outline()
+        items = findItems(outline)
+        headings = outline.headings
+    }
+
+    /** Where the text after the front matter starts. */
+    val bodyStart: Int get() = frontMatter?.endOfClosingLine ?: 0
+
+    /**
+     * The number of the section for items without a category. It is the part before the first heading, or the part below
+     * the title if the file starts with one.
+     */
+    val homeSection: Int
+        get() {
+            val hasTitle = headings.firstOrNull()?.level == 1 && headings.count { it.level == 1 } == 1
+            return if (hasTitle && items.none { it.section == 0 }) 1 else 0
+        }
+
+    /** The sections that can hold items, in the order of the file. */
+    val sections: List<DocumentSection>
+        get() {
+            val start = DocumentSection(number = 0, heading = null, level = 0, start = bodyStart)
+            return if (homeSection == 0) listOf(start) + headings else headings
+        }
 
     /** When the list clears, or null if it never clears. */
     val reset: ResetSchedule? = readReset()
@@ -165,9 +205,7 @@ class ChecklistDocument(val source: String) {
         return if (null in days) null else ResetSchedule(time, days.filterNotNull().toSet())
     }
 
-    private fun findItems(): List<DocumentItem> {
-        val bodyStart = frontMatter?.endOfClosingLine ?: 0
-        val outline = Outline()
+    private fun findItems(outline: Outline): List<DocumentItem> {
         var openFence: String? = null
         return lines.filter { it.start >= bodyStart }.mapNotNull { line ->
             val fence = FENCE.find(line.text)?.groupValues?.get(1)
@@ -189,18 +227,18 @@ class ChecklistDocument(val source: String) {
     /** Keeps track of the heading and the items around the current line. */
     private class Outline {
         private val indents = ArrayDeque<Int>()
-        var section = 0
-            private set
-        var heading: String? = null
-            private set
+        val headings = mutableListOf<DocumentSection>()
+        val section: Int get() = headings.size
+        val heading: String? get() = headings.lastOrNull()?.heading?.ifEmpty { null }
 
         /** Takes a line into account that is not an item. */
-        fun addText(line: String) {
-            if (line.isBlank()) return
-            leave(line)
-            val title = HEADING.matchEntire(line)?.groupValues?.get(1) ?: return
-            section++
-            heading = title.ifEmpty { null }
+        fun addText(line: Line) {
+            if (line.text.isBlank()) return
+            leave(line.text)
+            // A heading inside an item belongs to the item
+            if (indents.isNotEmpty()) return
+            val (marks, title) = HEADING.matchEntire(line.text)?.destructured ?: return
+            headings += DocumentSection(section + 1, title, marks.length, line.start)
         }
 
         /** Takes an item into account. Returns how deep it is nested. */
@@ -221,7 +259,7 @@ class ChecklistDocument(val source: String) {
         val content = match?.groups?.get(2)
         val trimmed = content?.value?.trim().orEmpty()
         if (match == null || content == null || trimmed.isEmpty()) {
-            outline.addText(line.text)
+            outline.addText(line)
             return null
         }
         val mark = checkNotNull(match.groups[1])
@@ -258,7 +296,7 @@ class ChecklistDocument(val source: String) {
         private val ITEM = Regex("""\s*(?:[-*+]|\d{1,9}[.)])\s+\[([ xX])]\s+(.*)""")
         private val MARKER = Regex("""(?<=\S)\s+\^([A-Za-z0-9-]+)$""")
         private val FENCE = Regex("""^\s*(`{3,}|~{3,})""")
-        private val HEADING = Regex("""\s{0,3}#{1,6}(?:\s+(.*?))?(?:\s+#+)?\s*""")
+        private val HEADING = Regex("""\s{0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*""")
         private val LIST_ENTRY = Regex("""\s*-\s+.*""")
         private val TIME = Regex("""(\d{1,2}):(\d{2})""")
 

@@ -34,6 +34,10 @@
     <string name="move_to_top">Move to top</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
+    <string name="move_to_section">Move to section…</string>
+    <string name="move_to_section_title">Move “%1$s” to</string>
+    <string name="uncategorized">Uncategorized</string>
+    <string name="section_without_name">Section without a name</string>
 
     <!-- Names of lists -->
     <string name="name">Name</string>

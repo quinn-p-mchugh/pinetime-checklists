@@ -7,10 +7,10 @@ import kotlinx.serialization.Serializable
  *
  * @property key Identifies the row on the screen.
  * @property index The place of the item in the file, or null if it is new.
- * @property group Items can only move within their group. See [ItemEditor.groups].
+ * @property group The group of the item in the file, or of the neighbor it was moved to. It is negative in a section that
+ *   had no items. Nested items can only move within their group. See [ItemEditor.groups].
  * @property depth How deep the item is nested.
- * @property section Counts the headings above the item. See [DocumentItem.section].
- * @property heading The heading of the section, or null if there is none.
+ * @property section The number of its section. See [DocumentSection.number].
  */
 @Serializable
 data class DraftItem(
@@ -20,7 +20,6 @@ data class DraftItem(
     val group: Int,
     val depth: Int,
     val section: Int = 0,
-    val heading: String? = null,
 )
 
 /**
@@ -32,6 +31,12 @@ data class DraftItem(
  */
 @Serializable
 data class ListDraft(val list: String, val source: String, val items: List<DraftItem>) {
+    private val document: ChecklistDocument by lazy(LazyThreadSafetyMode.NONE) { ChecklistDocument(source) }
+    private val groups: List<Int> by lazy(LazyThreadSafetyMode.NONE) { ItemEditor(document).groups }
+
+    /** The sections that can hold items, also those without any. */
+    val sections: List<DocumentSection> get() = document.sections
+
     private val nextKey: Int get() = (items.maxOfOrNull { it.key } ?: -1) + 1
 
     /** Whether saving would change nothing. */
@@ -63,7 +68,7 @@ data class ListDraft(val list: String, val source: String, val items: List<Draft
 
     /** The text that an item has in the file, or an empty one for new items. */
     fun originalText(item: DraftItem): String =
-        item.index?.let { ChecklistDocument(source).items.getOrNull(it)?.text }.orEmpty()
+        item.index?.let { document.items.getOrNull(it)?.text }.orEmpty()
 
     /** Adds an empty item after another one. Returns the new draft and the new item. */
     fun withNewItem(key: Int): Pair<ListDraft, Int> {
@@ -71,9 +76,17 @@ data class ListDraft(val list: String, val source: String, val items: List<Draft
         return with(position + 1, newItem(nextKey, "", position))
     }
 
-    /** Adds an empty item at the end. It is not nested. Returns the new draft and the new item. */
-    fun withNewItem(): Pair<ListDraft, Int> =
-        with(items.size, newItem(nextKey, "", items.indexOfLast { it.depth == 0 }).copy(depth = 0))
+    /**
+     * Adds an empty item at the end of the section for items without a category. It is not nested.
+     *
+     * Returns:
+     *   The new draft and the new item.
+     */
+    fun withNewItem(): Pair<ListDraft, Int> {
+        val section = document.homeSection
+        val item = DraftItem(nextKey, index = null, "", lastGroupOf(section) ?: emptyGroup(section), depth = 0, section)
+        return with(endOf(section), item)
+    }
 
     private fun with(position: Int, item: DraftItem): Pair<ListDraft, Int> =
         copy(items = items.toMutableList().apply { add(position, item) }) to item.key
@@ -82,8 +95,16 @@ data class ListDraft(val list: String, val source: String, val items: List<Draft
     fun without(key: Int): ListDraft {
         val position = items.indexOfFirst { it.key == key }
         if (position < 0) return this
+        val removed = items[position]
         val nested = position + 1 until blockEnd(position)
-        val changed = items.mapIndexed { index, item -> if (index in nested) item.copy(depth = item.depth - 1) else item }
+        val changed = items.mapIndexed { index, item ->
+            when {
+                index !in nested -> item
+                // Items that reach the top level stay where the removed one was moved to
+                item.depth == 1 && isMoved(removed) -> item.copy(depth = 0, group = removed.group)
+                else -> item.copy(depth = item.depth - 1)
+            }
+        }
         return copy(items = changed.filter { it.key != key })
     }
 
@@ -99,19 +120,46 @@ data class ListDraft(val list: String, val source: String, val items: List<Draft
         return if (position < 0) emptySet() else items.subList(position + 1, blockEnd(position)).map { it.key }.toSet()
     }
 
-    /** Moves an item one place up, together with what is nested below it. Returns null if it cannot go there. */
+    /**
+     * Moves an item one place up, together with what is nested below it. The first item of a section moves to the end of
+     * the section above. Returns null if the item cannot go there.
+     */
     fun movedUp(key: Int): ListDraft? {
         val position = items.indexOfFirst { it.key == key }
-        val previous = (position - 1 downTo 0).firstOrNull { items[it].depth <= items[position].depth } ?: return null
-        return if (areSiblings(previous, position)) withSwapped(previous, position) else null
+        val item = items.getOrNull(position) ?: return null
+        val previous = (position - 1 downTo 0).firstOrNull { items[it].depth <= item.depth }
+        if (previous != null && areSiblings(previous, position)) {
+            return withSwapped(previous, position).withGroup(key, items[previous].group)
+        }
+        return if (item.depth == 0) neighborOf(item.section, -1)?.let { withBlockIn(position, it) } else null
     }
 
-    /** Moves an item one place down, together with what is nested below it. Returns null if it cannot go there. */
+    /** Moves an item one place down, or to the start of the section below. It is the reverse of [movedUp]. */
     fun movedDown(key: Int): ListDraft? {
         val position = items.indexOfFirst { it.key == key }
-        if (position < 0) return null
+        val item = items.getOrNull(position) ?: return null
         val next = blockEnd(position)
-        return if (areSiblings(position, next)) withSwapped(position, next) else null
+        if (areSiblings(position, next)) return withSwapped(position, next).withGroup(key, items[next].group)
+        return if (item.depth == 0) neighborOf(item.section, 1)?.let { withBlockIn(position, it) } else null
+    }
+
+    /** The sections an item can move to. */
+    fun otherSections(key: Int): List<DocumentSection> {
+        val item = items.firstOrNull { it.key == key }
+        return sections.filter { item != null && it.number != item.section }
+    }
+
+    /** Moves an item to the end of another section, together with what is nested below it. It is not nested there. */
+    fun movedTo(key: Int, section: Int): ListDraft {
+        val position = items.indexOfFirst { it.key == key }
+        if (position < 0) return this
+        val end = blockEnd(position)
+        val block = items.subList(position, end)
+        val others = copy(items = items - block.toSet())
+        val outdented = block.map { it.copy(depth = it.depth - block.first().depth) }
+        val target = others.endOf(section)
+        val joined = others.items.take(target) + outdented + others.items.drop(target)
+        return copy(items = joined).withBlockIn(target, section)
     }
 
     /**
@@ -136,13 +184,57 @@ data class ListDraft(val list: String, val source: String, val items: List<Draft
         } ?: this
     }
 
+    /** Moves an item past the heading of a section while someone drags it. Returns the same draft if it cannot go there. */
+    fun draggedPast(key: Int, section: Int): ListDraft {
+        val item = items.firstOrNull { it.key == key } ?: return this
+        val isUp = item.section >= section
+        val steps = generateSequence(this) { if (isUp) it.movedUp(key) else it.movedDown(key) }
+        return steps.firstOrNull { step ->
+            val current = step.items.first { it.key == key }.section
+            if (isUp) current < section else current >= section
+        } ?: this
+    }
+
+    /** Finds the place after the last item of a section. */
+    private fun endOf(section: Int): Int = items.indexOfFirst { it.section > section }.let { if (it < 0) items.size else it }
+
+    /** Returns the number of the section before or after another one, or null if there is none. */
+    private fun neighborOf(section: Int, step: Int): Int? {
+        val numbers = sections.map { it.number }
+        return numbers.getOrNull(numbers.indexOf(section) + step)
+    }
+
+    private fun lastGroupOf(section: Int): Int? = items.lastOrNull { it.section == section && it.depth == 0 }?.group
+
+    /** The group for the first item in a section without items. No group in the file has this number. */
+    private fun emptyGroup(section: Int): Int = -1 - section
+
+    /** Puts a block into a section next to its place in the order. The block gets the group of its new neighbor. */
+    private fun withBlockIn(position: Int, section: Int): ListDraft {
+        val end = blockEnd(position)
+        val item = items[position]
+        fun isNeighbor(other: DraftItem) = other.section == section && other.depth == 0
+        val neighbor = items.take(position).lastOrNull(::isNeighbor) ?: items.drop(end).firstOrNull(::isNeighbor)
+        // An item that comes back to a section without other items is as if it had never left
+        val ownGroup = item.index?.takeIf { document.items[it].section == section && document.items[it].depth == 0 }?.let(groups::get)
+        val group = neighbor?.group ?: ownGroup ?: emptyGroup(section)
+        val changed = items.mapIndexed { index, other -> if (index in position until end) other.copy(section = section) else other }
+        return copy(items = changed).withGroup(item.key, group)
+    }
+
+    /** Changes the group of an item on the top level. Nested items keep theirs. */
+    private fun withGroup(key: Int, group: Int): ListDraft =
+        copy(items = items.map { if (it.key == key && it.depth == 0) it.copy(group = group) else it })
+
     /** Finds the first item after those that are nested below an item. */
     private fun blockEnd(position: Int): Int =
         (position + 1..items.lastIndex).firstOrNull { items[it].depth <= items[position].depth } ?: items.size
 
     private fun areSiblings(first: Int, second: Int): Boolean {
+        val item = items[first]
         val next = items.getOrNull(second) ?: return false
-        return next.depth == items[first].depth && next.group == items[first].group
+        // Other text between two items on the top level does not keep them apart
+        return next.depth == item.depth && next.section == item.section && (item.depth == 0 || next.group == item.group)
     }
 
     /** Swaps two items that follow each other, with what is nested below them. */
@@ -154,8 +246,12 @@ data class ListDraft(val list: String, val source: String, val items: List<Draft
 
     /** Returns the items for [ItemEditor], without empty ones and without "- [ ]" that someone typed or pasted. */
     fun toEditedItems(): List<EditedItem> =
-        items.map { EditedItem(it.index, it.text.replace(CHECKBOX, "").trim(), it.depth) }
+        items.map { EditedItem(it.index, it.text.replace(CHECKBOX, "").trim(), it.depth, it.section, it.group, isMoved(it)) }
             .filter { it.text.isNotEmpty() }
+
+    /** Whether an item on the top level left its group in the file. */
+    private fun isMoved(item: DraftItem): Boolean = item.index != null && item.depth == 0 &&
+        (item.group != groups[item.index] || item.section != document.items[item.index].section)
 
     /** Creates an item that looks and moves like the one before it, or like the nested ones that follow. */
     private fun newItem(key: Int, text: String, previous: Int): DraftItem {
@@ -176,7 +272,7 @@ data class ListDraft(val list: String, val source: String, val items: List<Draft
             val document = ChecklistDocument(source)
             val groups = ItemEditor(document).groups
             val items = document.items.mapIndexed { index, item ->
-                DraftItem(key = index, index, item.text, groups[index], item.depth, item.section, item.heading)
+                DraftItem(key = index, index, item.text, groups[index], item.depth, item.section)
             }
             return ListDraft(list, source, items)
         }

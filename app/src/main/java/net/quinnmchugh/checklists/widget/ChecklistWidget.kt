@@ -35,6 +35,7 @@ import net.quinnmchugh.checklists.ChecklistApp
 import net.quinnmchugh.checklists.R
 import net.quinnmchugh.checklists.ui.ItemUi
 import net.quinnmchugh.checklists.ui.ListRow
+import net.quinnmchugh.checklists.ui.sectionName
 import net.quinnmchugh.checklists.ui.ListUi
 import net.quinnmchugh.checklists.ui.MainActivity
 import net.quinnmchugh.checklists.ui.indentOf
@@ -105,7 +106,7 @@ fun WidgetContent(list: ListUi?) = GlanceTheme {
             else -> LazyColumn {
                 items(list.rows, itemId = ::idOf) { row ->
                     when (row) {
-                        is ListRow.Heading -> Heading(row.text)
+                        is ListRow.Heading -> Heading(sectionName(context.resources, row.text))
                         is ListRow.Item -> Item(row.item)
                     }
                 }

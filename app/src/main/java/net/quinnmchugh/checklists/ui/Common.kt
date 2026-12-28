@@ -1,5 +1,6 @@
 package net.quinnmchugh.checklists.ui
 
+import android.content.res.Resources
 import android.os.Build
 import android.text.format.DateFormat
 import androidx.annotation.StringRes
@@ -127,6 +128,13 @@ fun OverflowMenu(entries: List<Pair<Int, () -> Unit>>) {
             }
         }
     }
+}
+
+/** Returns the name of a section. See [ListRow.Heading.text]. */
+fun sectionName(resources: Resources, heading: String?): String = when {
+    heading == null -> resources.getString(R.string.uncategorized)
+    heading.isEmpty() -> resources.getString(R.string.section_without_name)
+    else -> heading
 }
 
 /** The title of a section inside a list. */

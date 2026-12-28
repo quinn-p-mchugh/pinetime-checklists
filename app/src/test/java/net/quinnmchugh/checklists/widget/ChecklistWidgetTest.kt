@@ -88,7 +88,7 @@ class ChecklistWidgetTest {
     fun `shows the items of a list`() = runTest {
         val view = show(dailies, "widget")
         assertEquals(
-            listOf("Dailies", "Stretch", "Water the plants on the balcony and in the kitchen", "Fertilizer", "Evening", "Floss"),
+            listOf("Dailies", "Uncategorized", "Stretch", "Water the plants on the balcony and in the kitchen", "Fertilizer", "Evening", "Floss"),
             view.texts(),
         )
         val boxes = view.all().filterIsInstance<CheckBox>()

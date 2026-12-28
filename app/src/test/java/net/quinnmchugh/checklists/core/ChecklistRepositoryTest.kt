@@ -362,6 +362,13 @@ class ChecklistRepositoryTest {
     }
 
     @Test
+    fun `a new item has no category`() = runTest {
+        folder.edit("Shop", "## Fruit\n- [ ] Apples\n")
+        repository.addItem("Shop", "Tofu")
+        assertEquals("- [ ] Tofu\n\n## Fruit\n- [ ] Apples\n", folder.text("Shop"))
+    }
+
+    @Test
     fun `reports what the storage refuses`() = runTest {
         folder.edit("Shop", "- [ ] Tofu")
         folder.isRefusing = true

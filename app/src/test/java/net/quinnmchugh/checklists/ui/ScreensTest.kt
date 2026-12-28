@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -271,6 +272,7 @@ class ScreensTest {
         show { ListScreen(trip, emptyList(), null, actions) }
         screenshot("list-nested")
         compose.onNodeWithText("Food").assertExists()
+        compose.onNodeWithText("Uncategorized").assertExists()
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Hide checked items").performClick()
         compose.waitForIdle()
@@ -324,6 +326,32 @@ class ScreensTest {
         assertEquals(false, isDiscarded)
         compose.onNodeWithText("Discard").performClick()
         assertEquals(true, isDiscarded)
+    }
+
+    @Test
+    fun `items move to other sections`() {
+        val source = "## Morning\n- [ ] Run\n- [ ] Water\n\n## Day\n\n## Evening\n- [ ] Anki"
+        var draft by mutableStateOf(ListDraft.of("Dailies", source))
+        fun sections() = draft.items.map { "${it.text} ${draft.sections[it.section].heading}" }
+        show { EditItemsScreen(draft, SaveStatus(), onChange = { draft = it }) {} }
+        screenshot("edit-sections")
+        compose.onNodeWithContentDescription("Move Water").performTouchInput { down(center) }
+        repeat(9) {
+            compose.onNodeWithContentDescription("Move Water").performTouchInput { moveBy(Offset(0f, 8.dp.toPx())) }
+            compose.waitForIdle()
+        }
+        compose.onNodeWithContentDescription("Move Water").performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(listOf("Run Morning", "Water Day", "Anki Evening"), sections())
+        compose.onNodeWithContentDescription("Move Run").performClick()
+        compose.onNodeWithText("Move to section…").performClick()
+        screenshot("edit-section-dialog")
+        compose.onNode(hasText("Evening") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("Water Day", "Anki Evening", "Run Evening"), sections())
+        compose.onNodeWithText("Add item").performClick()
+        compose.waitForIdle()
+        assertEquals(" null", sections().first())
     }
 
     @Test

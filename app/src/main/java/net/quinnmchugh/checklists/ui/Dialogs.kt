@@ -1,8 +1,17 @@
 package net.quinnmchugh.checklists.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,13 +26,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import net.quinnmchugh.checklists.R
+import net.quinnmchugh.checklists.core.DocumentSection
 import net.quinnmchugh.checklists.core.ListName
 import net.quinnmchugh.checklists.core.NameProblem
 import net.quinnmchugh.checklists.core.WatchContent
@@ -146,6 +160,40 @@ private fun nameHint(name: String, problem: NameProblem?, hasFailed: Boolean): S
             else -> null
         }
     }
+}
+
+/** Asks for the section that an item should move to. */
+@Composable
+fun SectionDialog(
+    name: String,
+    sections: List<DocumentSection>,
+    onCancel: () -> Unit,
+    onChoose: (DocumentSection) -> Unit,
+) {
+    val resources = LocalResources.current
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.move_to_section_title, name), maxLines = 3, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                sections.forEach { section ->
+                    Text(
+                        sectionName(resources, section.heading),
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button) { onChoose(section) }
+                            .heightIn(min = 48.dp)
+                            .wrapContentHeight()
+                            .padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 /** Asks before something is deleted. */

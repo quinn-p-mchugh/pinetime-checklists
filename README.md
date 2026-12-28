@@ -35,7 +35,8 @@ The watch holds 40 lists, 100 items per list, 1,400 items in all, and 100 charac
 ## Make and edit lists
 
 - **New list** asks for a name and makes a file with that name. Press Enter after each item to go on with the next one. Paste several lines to make several items.
-- The pencil in an open list edits all items: rename, move, or delete them. An item moves with everything nested below it, and stays under its heading. **Undo** brings a deleted item back. Going back saves, like **Done**. To leave without saving, choose **Discard changes** in the menu. **Add item** at the bottom adds one without opening the editor.
+- The pencil in an open list edits all items: rename, move, or delete them. An item moves with everything nested below it. To put it under another heading, drag it there, or tap its handle and choose **Move to section…**. **Undo** brings a deleted item back. Going back saves, like **Done**. To leave without saving, choose **Discard changes** in the menu. **Add item** at the bottom adds one without opening the editor.
+- In a list with headings, new items go to **Uncategorized**, which is the part of the file above the first heading. If the file starts with a title, a single `#` heading, it is the part below the title.
 - The menu of a list has **Uncheck all**, **Hide checked items**, **History**, **List settings**, **Rename**, **Edit as text**, and **Delete list**. The app asks before it deletes a list, because that cannot be undone.
 - **Hide checked items** is a choice for each list, on the phone and in widgets. The watch still shows all items.
 - **Edit as text** shows the whole file. Use it to add headings, notes, and nested items.
