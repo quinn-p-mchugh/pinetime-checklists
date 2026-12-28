@@ -56,6 +56,7 @@ fun ListScreen(
         Column(Modifier.fillMaxSize().padding(padding)) {
             ProblemBanner(problem)
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+                item { ListProgress(list, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
                 items(list.items, key = { it.key.id.toInt() }) { item ->
                     ItemRow(item, onCheckedChange = { onCheckedChange(item.key, it) })
                 }
@@ -86,7 +87,9 @@ private fun ItemRow(item: ItemUi, onCheckedChange: (Boolean) -> Unit) {
     ) {
         // The whole row reacts to touch
         Checkbox(item.isChecked, onCheckedChange = null)
-        Text(item.text, style = MaterialTheme.typography.bodyLarge)
+        // Checked items step back, so that the others stand out
+        val color = if (item.isChecked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+        Text(item.text, color = color, style = MaterialTheme.typography.bodyLarge)
     }
 }
 

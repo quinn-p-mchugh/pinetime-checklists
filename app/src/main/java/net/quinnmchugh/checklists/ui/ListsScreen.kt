@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -87,7 +89,7 @@ fun ListsScreen(
 @Composable
 private fun Welcome(onChooseFolder: () -> Unit, modifier: Modifier = Modifier) {
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
@@ -135,16 +137,35 @@ private fun ListCard(list: ListUi, onOpen: () -> Unit) {
                 progress = { list.checkedCount.toFloat() / list.items.size },
                 // The text below says the same
                 modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
+                trackColor = MaterialTheme.colorScheme.outlineVariant,
+                drawStopIndicator = {},
             )
-            Text(
-                stringResource(R.string.progress, list.checkedCount, list.items.size),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            ListProgress(list)
             list.resetTime?.let {
                 Text(stringResource(R.string.clears_daily, formatTime(it)), style = MaterialTheme.typography.bodyMedium)
             }
             ListWarnings(list)
         }
+    }
+}
+
+/** Tells how many items are checked, with a check mark once all are. */
+@Composable
+fun ListProgress(list: ListUi, modifier: Modifier = Modifier) {
+    Row(modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        if (list.checkedCount == list.items.size) {
+            // The text says the same
+            Icon(
+                painterResource(R.drawable.ic_check),
+                contentDescription = null,
+                Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Text(
+            stringResource(R.string.progress, list.checkedCount, list.items.size),
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
@@ -191,6 +212,7 @@ private fun FolderRow(name: String?, onChange: () -> Unit) {
             Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
         )
-        TextButton(onClick = onChange) { Text(stringResource(R.string.change_folder)) }
+        // Moved by its own padding, so that the text ends where the cards end
+        TextButton(onClick = onChange, Modifier.offset(x = 12.dp)) { Text(stringResource(R.string.change_folder)) }
     }
 }
