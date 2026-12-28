@@ -17,9 +17,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -50,10 +53,30 @@ fun ListsScreen(
     onRefresh: () -> Unit,
     onOpenList: (String) -> Unit,
     onOpenWatchSetup: () -> Unit,
+    onOpenOrder: () -> Unit = {},
+    onNewList: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text(stringResource(R.string.app_name), Modifier.semantics { heading() }) })
+            TopAppBar(
+                title = { Text(stringResource(R.string.app_name), Modifier.semantics { heading() }) },
+                actions = {
+                    if (state.lists.size > 1) {
+                        IconButton(onClick = onOpenOrder) {
+                            Icon(painterResource(R.drawable.ic_sort), stringResource(R.string.list_order))
+                        }
+                    }
+                },
+            )
+        },
+        floatingActionButton = {
+            if (state.folder.isChosen) {
+                ExtendedFloatingActionButton(
+                    text = { Text(stringResource(R.string.new_list)) },
+                    icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+                    onClick = onNewList,
+                )
+            }
         },
     ) { padding ->
         if (!state.folder.isChosen) {
@@ -70,7 +93,8 @@ fun ListsScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = scroll,
-                    contentPadding = PaddingValues(16.dp),
+                    // The last row can scroll above the button
+                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item { WatchCard(state.watch, onOpenWatchSetup) }
@@ -133,13 +157,15 @@ private fun ListCard(list: ListUi, onOpen: () -> Unit) {
     Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(list.name, style = MaterialTheme.typography.titleMedium)
-            LinearProgressIndicator(
-                progress = { list.checkedCount.toFloat() / list.items.size },
-                // The text below says the same
-                modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
-                trackColor = MaterialTheme.colorScheme.outlineVariant,
-                drawStopIndicator = {},
-            )
+            if (list.items.isNotEmpty()) {
+                LinearProgressIndicator(
+                    progress = { list.checkedCount.toFloat() / list.items.size },
+                    // The text below says the same
+                    modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
+                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                    drawStopIndicator = {},
+                )
+            }
             ListProgress(list)
             list.resetTime?.let {
                 Text(stringResource(R.string.clears_daily, formatTime(it)), style = MaterialTheme.typography.bodyMedium)
@@ -153,7 +179,7 @@ private fun ListCard(list: ListUi, onOpen: () -> Unit) {
 @Composable
 fun ListProgress(list: ListUi, modifier: Modifier = Modifier) {
     Row(modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-        if (list.checkedCount == list.items.size) {
+        if (list.items.isNotEmpty() && list.checkedCount == list.items.size) {
             // The text says the same
             Icon(
                 painterResource(R.drawable.ic_check),
@@ -163,17 +189,21 @@ fun ListProgress(list: ListUi, modifier: Modifier = Modifier) {
             )
         }
         Text(
-            stringResource(R.string.progress, list.checkedCount, list.items.size),
+            if (list.items.isEmpty()) stringResource(R.string.no_items) else progressText(list),
             style = MaterialTheme.typography.bodyMedium,
         )
     }
 }
 
+@Composable
+private fun progressText(list: ListUi): String =
+    stringResource(R.string.progress, list.checkedCount, list.items.size)
+
 /** Tells what is wrong with a list or missing on the watch. */
 @Composable
 fun ListWarnings(list: ListUi) {
     if (list.hasInvalidReset) WarningText(stringResource(R.string.invalid_reset))
-    if (!list.isOnWatch) WarningText(stringResource(R.string.list_not_on_watch, WatchContent.MAX_LISTS))
+    if (!list.fitsOnWatch) WarningText(stringResource(R.string.list_not_on_watch, WatchContent.MAX_LISTS))
     if (list.itemsNotOnWatch > 0) {
         val limit = WatchContent.MAX_ITEMS_PER_LIST
         val total = WatchContent.MAX_ITEMS
@@ -196,7 +226,7 @@ private fun NoLists(onRefresh: () -> Unit) {
         )
         Text(stringResource(R.string.no_lists_text))
         Text(stringResource(R.string.no_lists_example), fontFamily = FontFamily.Monospace)
-        Button(onClick = onRefresh) { Text(stringResource(R.string.check_again)) }
+        OutlinedButton(onClick = onRefresh) { Text(stringResource(R.string.check_again)) }
     }
 }
 

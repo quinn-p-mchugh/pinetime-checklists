@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import net.quinnmchugh.checklists.core.ChecklistRepository
+import net.quinnmchugh.checklists.core.ListDraft
+import net.quinnmchugh.checklists.core.ListOrder
+import net.quinnmchugh.checklists.core.SaveResult
 import net.quinnmchugh.checklists.core.UnexpectedHistoryException
 import net.quinnmchugh.checklists.core.UnreadableHistoryException
 import net.quinnmchugh.checklists.data.Settings
@@ -52,6 +55,44 @@ class ChecklistSync(
     /** Changes when a list clears. See [ChecklistRepository.setResetTime]. */
     suspend fun setResetTime(list: String, time: LocalTime?) = change { repository.setResetTime(list, time) }
 
+    /** See [ChecklistRepository.uncheckAll]. */
+    suspend fun uncheckAll(list: String): Map<UInt, Long> = change { repository.uncheckAll(list) }.orEmpty()
+
+    /** See [ChecklistRepository.checkAgain]. */
+    suspend fun checkAgain(list: String, checked: Map<UInt, Long>) = change { repository.checkAgain(list, checked) }
+
+    /** Creates a list. Returns its name, or null if that failed. */
+    suspend fun createList(name: String): String? = change { repository.createList(name) }
+
+    /** Renames a list. Returns its new name, or null if that failed. */
+    suspend fun renameList(list: String, newName: String): String? = change { repository.renameList(list, newName) }
+
+    /** Deletes a list. Returns whether that worked. */
+    suspend fun deleteList(list: String): Boolean = change { repository.deleteList(list) } ?: false
+
+    /** Reads the text of a list to edit it, or returns null if that failed. */
+    suspend fun textOf(list: String): String? = reportingProblems { repository.textOf(list) }
+
+    /** Saves edited items. Returns null if that failed. See [ChecklistRepository.saveItems]. */
+    suspend fun saveItems(draft: ListDraft, replacesOthers: Boolean): SaveResult? =
+        change { repository.saveItems(draft, replacesOthers) }
+
+    /** Saves an edited text. Returns null if that failed. See [ChecklistRepository.saveText]. */
+    suspend fun saveText(list: String, source: String, text: String, replacesOthers: Boolean): SaveResult? =
+        change { repository.saveText(list, source, text, replacesOthers) }
+
+    /** Adds an item after the last one. */
+    suspend fun addItem(list: String, text: String) = change { repository.addItem(list, text) }
+
+    /** See [ChecklistRepository.setOrder]. */
+    suspend fun setOrder(order: ListOrder) = change { repository.setOrder(order) }
+
+    /** See [ChecklistRepository.setShortcut]. */
+    suspend fun setShortcut(list: String?) = change { repository.setShortcut(list) }
+
+    /** See [ChecklistRepository.setOnWatch]. */
+    suspend fun setOnWatch(list: String, isOnWatch: Boolean) = change { repository.setOnWatch(list, isOnWatch) }
+
     /**
      * Handles a message from the watch and answers it.
      *
@@ -75,10 +116,12 @@ class ChecklistSync(
         mutableOtherWatch.value = null
     }
 
-    private suspend fun change(action: suspend () -> Unit) {
-        reportingProblems { action() } ?: return
+    /** Changes something and tells the watch. Returns the result, or null if the files cannot be used. */
+    private suspend fun <T> change(action: suspend () -> T): T? {
+        val result = reportingProblems { action() } ?: return null
         scheduleReset()
         sendStatus()
+        return result
     }
 
     /** Tells the watch about a change. Repeats it a few times, because Gadgetbridge does not confirm delivery. */

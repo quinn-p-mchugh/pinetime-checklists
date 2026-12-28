@@ -30,6 +30,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -64,6 +66,16 @@ fun WatchSetupScreen(watch: WatchUi, gadgetbridge: Intent?, onUseOtherWatch: () 
             Step(6, R.string.setup_step_package)
             CopyableValue(Gadgetbridge.APP_PACKAGE, R.string.copy_package)
             Step(7, R.string.setup_step_reconnect)
+            Text(
+                stringResource(R.string.not_synced_title),
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(stringResource(if (watch.lastContact == null) R.string.no_message_yet else R.string.had_message))
+            Step(1, R.string.repair_disconnect)
+            Step(2, R.string.repair_forget)
+            Step(3, R.string.repair_bluetooth)
+            Step(4, R.string.repair_connect)
             if (gadgetbridge != null) {
                 Button(onClick = { context.startActivity(gadgetbridge) }) {
                     Text(stringResource(R.string.open_gadgetbridge))

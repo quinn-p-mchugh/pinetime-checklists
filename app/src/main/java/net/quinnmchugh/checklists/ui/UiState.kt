@@ -3,6 +3,7 @@ package net.quinnmchugh.checklists.ui
 import java.time.LocalDateTime
 import java.time.LocalTime
 import net.quinnmchugh.checklists.core.ChecklistOverview
+import net.quinnmchugh.checklists.core.ListOrder
 import net.quinnmchugh.checklists.core.ListState
 import net.quinnmchugh.checklists.core.WatchContent
 import net.quinnmchugh.checklists.core.WatchText
@@ -17,7 +18,9 @@ data class ItemUi(val key: ItemKey, val text: String, val isChecked: Boolean)
 /**
  * A list on the screen.
  *
- * @property isOnWatch Whether the watch has room for the list.
+ * @property isOnWatch Whether the person wants the list on the watch.
+ * @property fitsOnWatch Whether the watch has room for the list.
+ * @property isShortcut Whether the list opens with a swipe on the watch face.
  * @property itemsNotOnWatch How many items the watch has no room for.
  * @property itemsCut How many items are too long for the watch.
  */
@@ -27,13 +30,15 @@ data class ListUi(
     val resetTime: LocalTime? = null,
     val hasInvalidReset: Boolean = false,
     val isOnWatch: Boolean = true,
+    val fitsOnWatch: Boolean = true,
+    val isShortcut: Boolean = false,
     val itemsNotOnWatch: Int = 0,
     val itemsCut: Int = 0,
 ) {
     val checkedCount: Int get() = items.count { it.isChecked }
 
     /** Whether something about this list needs attention. */
-    val hasWarning: Boolean get() = hasInvalidReset || !isOnWatch || itemsNotOnWatch > 0 || itemsCut > 0
+    val hasWarning: Boolean get() = hasInvalidReset || !fitsOnWatch || itemsNotOnWatch > 0 || itemsCut > 0
 }
 
 /**
@@ -49,10 +54,17 @@ data class WatchUi(
 
 data class FolderStatus(val isChosen: Boolean = false, val name: String? = null, val isLoading: Boolean = true)
 
-/** Everything the screens show. */
+/**
+ * Everything the screens show.
+ *
+ * @property fileNames The names of all markdown files. A new list cannot have the same name.
+ * @property order How the lists are sorted.
+ */
 data class UiState(
     val folder: FolderStatus = FolderStatus(isChosen = true),
     val lists: List<ListUi> = emptyList(),
+    val fileNames: List<String> = emptyList(),
+    val order: ListOrder = ListOrder(),
     val unreadableFiles: List<String> = emptyList(),
     val watch: WatchUi = WatchUi(),
     val problem: SyncProblem? = null,
@@ -68,8 +80,13 @@ data class UiState(
         ) = UiState(
             folder = folder,
             lists = overview.lists.mapIndexed { index, list ->
-                listUi(list, overview.watchContent.itemCounts.getOrNull(index), list.name in overview.invalidResets, unsavedChecks)
+                listUi(list, overview.watchContent.itemCounts[index], unsavedChecks).copy(
+                    hasInvalidReset = list.name in overview.invalidResets,
+                    isShortcut = list.name == overview.shortcutList,
+                )
             },
+            fileNames = overview.fileNames,
+            order = overview.order,
             unreadableFiles = overview.unreadableFiles,
             watch = WatchUi(
                 lastContact = overview.watch.lastContact?.let(::localTimeOf),
@@ -79,12 +96,7 @@ data class UiState(
             problem = problem,
         )
 
-        private fun listUi(
-            list: ListState,
-            watchItemCount: Int?,
-            hasInvalidReset: Boolean,
-            unsavedChecks: Map<ItemKey, Boolean>,
-        ): ListUi {
+        private fun listUi(list: ListState, watchItemCount: Int?, unsavedChecks: Map<ItemKey, Boolean>): ListUi {
             val items = list.items.zip(list.itemIds()) { item, id ->
                 val key = ItemKey(list.name, id)
                 ItemUi(key, item.text, unsavedChecks[key] ?: item.isChecked)
@@ -93,8 +105,8 @@ data class UiState(
                 name = list.name,
                 items = items,
                 resetTime = list.resetTime,
-                hasInvalidReset = hasInvalidReset,
-                isOnWatch = watchItemCount != null,
+                isOnWatch = list.isOnWatch,
+                fitsOnWatch = watchItemCount != null || !list.isOnWatch || list.items.isEmpty(),
                 itemsNotOnWatch = watchItemCount?.let { list.items.size - it } ?: 0,
                 itemsCut = list.items.take(watchItemCount ?: 0).count {
                     WatchText.convert(it.text, Int.MAX_VALUE).length > WatchContent.MAX_TEXT_LENGTH

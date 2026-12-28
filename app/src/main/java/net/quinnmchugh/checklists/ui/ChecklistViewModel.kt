@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -14,6 +15,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import net.quinnmchugh.checklists.ChecklistApp
+import net.quinnmchugh.checklists.core.ListDraft
+import net.quinnmchugh.checklists.core.ListOrder
+import net.quinnmchugh.checklists.core.SaveResult
 import net.quinnmchugh.checklists.data.DocumentFolder
 
 /** Connects the screens to the rest of the app. */
@@ -70,6 +74,55 @@ class ChecklistViewModel(private val app: ChecklistApp) : ViewModel() {
     fun setResetTime(list: String, time: LocalTime?) {
         background.launch { app.sync.setResetTime(list, time) }
     }
+
+    /** Unchecks all items. Returns what [checkAgain] needs to undo this. */
+    suspend fun uncheckAll(list: String): Map<UInt, Long> = finish { app.sync.uncheckAll(list) }
+
+    /** Checks items again after [uncheckAll]. */
+    fun checkAgain(list: String, checked: Map<UInt, Long>) {
+        background.launch { app.sync.checkAgain(list, checked) }
+    }
+
+    /** Creates a list. Returns its name, or null if that failed. */
+    suspend fun createList(name: String): String? = finish { app.sync.createList(name) }
+
+    /** Renames a list. Returns its new name, or null if that failed. */
+    suspend fun renameList(list: String, newName: String): String? = finish { app.sync.renameList(list, newName) }
+
+    /** Deletes a list. Returns whether that worked. */
+    suspend fun deleteList(list: String): Boolean = finish { app.sync.deleteList(list) }
+
+    /** Reads the text of a list to edit it, or returns null if that failed. */
+    suspend fun textOf(list: String): String? = finish { app.sync.textOf(list) }
+
+    /** Saves edited items. Returns null if that failed. */
+    suspend fun saveItems(draft: ListDraft, replacesOthers: Boolean): SaveResult? =
+        finish { app.sync.saveItems(draft, replacesOthers) }
+
+    /** Saves an edited text. Returns null if that failed. */
+    suspend fun saveText(draft: TextDraft, replacesOthers: Boolean): SaveResult? =
+        finish { app.sync.saveText(draft.list, draft.source, draft.text, replacesOthers) }
+
+    /** Adds an item after the last one. Returns whether that worked. */
+    suspend fun addItem(list: String, text: String): Boolean = finish { app.sync.addItem(list, text) != null }
+
+    /** Changes how the lists are sorted. */
+    fun setOrder(order: ListOrder) {
+        background.launch { app.sync.setOrder(order) }
+    }
+
+    /** Chooses the list that opens with a swipe on the watch face, or none. */
+    fun setShortcut(list: String?) {
+        background.launch { app.sync.setShortcut(list) }
+    }
+
+    /** Puts a list on the watch or takes it off. */
+    fun setOnWatch(list: String, isOnWatch: Boolean) {
+        background.launch { app.sync.setOnWatch(list, isOnWatch) }
+    }
+
+    /** Runs an action to its end even if the screen that waits for it closes. */
+    private suspend fun <T> finish(action: suspend () -> T): T = background.async { action() }.await()
 
     /** Syncs with the other watch that tried to, instead of the one so far. */
     fun useOtherWatch() = app.sync.useOtherWatch()

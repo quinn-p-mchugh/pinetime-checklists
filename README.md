@@ -1,6 +1,6 @@
 # Checklists for PineTime
 
-Syncs the markdown checklists in a folder on your Android phone with a PineTime watch. Check an item on either one, and it changes on both.
+Syncs the markdown checklists in a folder on your Android phone with a PineTime watch. Check an item on either one, and it changes on both. You can make and edit the lists in the app, or in any other app that opens text files.
 
 It needs:
 - the [InfiniTime firmware with the Checklists app](https://github.com/quinn-p-mchugh/InfiniTime/tree/claude/checklists) on the watch
@@ -22,20 +22,32 @@ reset: "04:00"
 ```
 
 - `reset` clears the list every day at that time. Leave it out, and the list never clears.
-- The app changes only the marks in the checkboxes, and the `reset` line if you change the time in the app.
+- As long as you do not edit a list in the app, the app changes only the marks in the checkboxes, and adds item IDs (see below).
+- Each item in a list that clears every day gets a short ID at the end of its line, like `- [ ] Stretch ^0k3f9a2`. With it, an item keeps its history when you rename or move it, here or in another app. The app and the watch hide the ID. It has the form of an [Obsidian block identifier](https://obsidian.md/help/links), so Obsidian hides it in reading view too. If you delete an ID, the app makes a new one.
+- The app waits until a file has not changed for a minute before it adds IDs, so that it does not interrupt you in another app.
 - Checkboxes in code blocks do not count.
 - The app reads the files again when you open it, when the watch syncs, when a list clears, and about every 15 minutes. Android can delay that last one to save power.
 
 The watch holds 40 lists, 100 items per list, 1,400 items in all, and 100 characters per item. The app tells you when something does not fit. The watch cannot show emoji, so it leaves them out. Accented letters lose their accents, and other characters it does not know become a question mark.
+
+## Make and edit lists
+
+- **New list** asks for a name and makes a file with that name. Press Enter after each item to go on with the next one. Paste several lines to make several items.
+- The pencil in an open list edits all items: rename, move, or delete them. Going back saves, like **Done**. **Add item** at the bottom adds one without opening the editor.
+- The menu of a list has **Uncheck all**, **List settings**, **Rename**, **Edit as text**, and **Delete list**. The app asks before it deletes a list or an item.
+- **Edit as text** shows the whole file. Use it for headings, notes, and nested items.
+- If another app changes a file while you edit it, the app asks which version to keep.
+- The lines at the top right of the overview open the **List order**: A to Z, or your own order. The watch uses the same order.
+- In **List settings** you can take a list off the watch, or choose it to open with a swipe to the left on the watch face. The swipe needs version 1.4 or newer of the watch firmware.
 
 ## History
 
 When a list clears, the app adds that day to `checklist-history.csv` in the same folder, with one row for each item:
 
 ```csv
-date,list,item,done,completed_at
-2026-03-02,Morning routine,Stretch,TRUE,2026-03-02 08:05:00
-2026-03-02,Morning routine,Water the plants,FALSE,
+date,list,item,done,completed_at,item_id
+2026-03-02,Morning routine,Stretch,TRUE,2026-03-02 08:05:00,0k3f9a2
+2026-03-02,Morning routine,Water the plants,FALSE,,1b7xq04
 ```
 
 - A day runs from one reset to the next, so with a reset at 04:00, a check at 01:00 counts for the day before.
@@ -43,7 +55,9 @@ date,list,item,done,completed_at
 - If the watch reports a check more than 14 days late, the history stays as it is.
 - When you change the clear time, days that already ended keep their rows. If you move the time later, the part of the day between the old and the new time is not recorded.
 - Keep the file in UTF-8 if you save it with a spreadsheet program. The app stops and tells you if it is not.
-- You can add columns after these five. Do not rename or move the five.
+- `item_id` stays the same when you rename an item. Older rows of a renamed item or list get the new name.
+- Deleting a list or an item keeps its rows.
+- You can add columns of your own. Do not rename or move the ones above.
 
 In Google Sheets, import the file and make a pivot table: `item` as rows, `date` as columns, and `COUNTIF` or a filter on `done`.
 
@@ -55,6 +69,8 @@ The app shows these steps too, with buttons to copy the values. In Gadgetbridge,
 2. Set the characteristic filter to `00c10001-78fc-48fe-8e23-433b3a1942d0`. Do not leave it empty, because that can make firmware updates fail.
 3. Set the package to `net.quinnmchugh.checklists`.
 4. Disconnect the watch and connect it again.
+
+If the watch keeps saying "Not synced", Android may still remember the watch from before the firmware update, without the part that carries the lists. Disconnect it in Gadgetbridge, choose **Forget** in Android's Bluetooth settings, turn Bluetooth off and on, and connect again in Gadgetbridge. Do not delete the watch in Gadgetbridge, because that also deletes the settings above.
 
 ## Security
 

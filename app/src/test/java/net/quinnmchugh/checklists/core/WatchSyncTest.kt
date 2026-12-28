@@ -148,6 +148,32 @@ class WatchSyncTest {
     }
 
     @Test
+    fun `the watch knows the order and the shortcut`() = runTest {
+        connect()
+        assertEquals(listOf("shortcut "), run("shortcut"))
+        repository.setOrder(ListOrder(isManual = true, listOf("Shop", "Morning")))
+        repository.setShortcut("Morning")
+        push()
+        assertEquals(listOf("Shop", "Morning"), watchItems().map { it.substringBefore("\t") }.distinct())
+        assertEquals(listOf("shortcut Morning"), run("shortcut"))
+    }
+
+    @Test
+    fun `an unsent tap survives a new name`() = runTest {
+        connect()
+        now = now.plusMinutes(2)
+        repository.refresh()
+        run("disconnect")
+        run("tap 0")
+        val draft = ListDraft.of("Morning", folder.text("Morning")).withText(0, "Yoga").first
+        repository.saveItems(draft, replacesOthers = false)
+        repository.renameList("Morning", "Dailies")
+        connect()
+        assertEquals("Dailies\tYoga\t1", watchItems()[0])
+        assertEquals(true, folder.text("Dailies").contains("- [x] Yoga"))
+    }
+
+    @Test
     fun `the watch takes as many items as it holds`() = runTest {
         folder.edit("Morning", (1..150).joinToString("\n") { "- [ ] Item $it" })
         (1..18).forEach { list -> folder.edit("List $list", (1..90).joinToString("\n") { "- [x] $list-$it" }) }

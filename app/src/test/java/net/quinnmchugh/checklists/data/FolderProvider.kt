@@ -2,6 +2,7 @@ package net.quinnmchugh.checklists.data
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
@@ -10,6 +11,7 @@ import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import java.io.File
+import org.robolectric.Robolectric
 
 /**
  * Offers a folder on the computer the way Android's file picker offers one on the phone.
@@ -38,14 +40,28 @@ class FolderProvider : ContentProvider() {
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
         ParcelFileDescriptor.open(file(uri), ParcelFileDescriptor.parseMode(mode))
 
-    /** Creates a file. Android sends this request as a call with the folder and the name. */
+    /** Creates, renames, or deletes a file. Android sends these requests as calls. */
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
-        check(method == "android:createDocument") { "Unexpected call: $method" }
         @Suppress("DEPRECATION")
-        val parent = checkNotNull(extras?.getParcelable<Uri>("uri"))
-        val created = File(file(parent), checkNotNull(extras.getString(Document.COLUMN_DISPLAY_NAME)))
-        created.createNewFile()
-        return Bundle().apply { putParcelable("uri", DocumentsContract.buildDocumentUriUsingTree(parent, created.path)) }
+        val uri = checkNotNull(extras?.getParcelable<Uri>("uri"))
+        val name = extras.getString(Document.COLUMN_DISPLAY_NAME)
+        val result = when (method) {
+            "android:createDocument" -> unusedFile(file(uri), checkNotNull(name)).also { it.createNewFile() }
+            "android:renameDocument" -> unusedFile(checkNotNull(file(uri).parentFile), checkNotNull(name))
+                .also { check(file(uri).renameTo(it)) }
+            "android:deleteDocument" -> file(uri).also { check(it.delete()) }
+            else -> error("Unexpected call: $method")
+        }
+        return Bundle().apply { putParcelable("uri", DocumentsContract.buildDocumentUriUsingTree(uri, result.path)) }
+    }
+
+    /** Adds a number to a name that is taken, like Android. Phones do not tell apart uppercase and lowercase. */
+    private fun unusedFile(folder: File, name: String): File {
+        val taken = folder.list().orEmpty().map { it.lowercase() }
+        val names = generateSequence(0) { it + 1 }.map { number ->
+            if (number == 0) name else "${name.substringBeforeLast('.')} ($number).${name.substringAfterLast('.')}"
+        }
+        return File(folder, names.first { it.lowercase() !in taken })
     }
 
     override fun getType(uri: Uri): String? = null
@@ -67,6 +83,19 @@ class FolderProvider : ContentProvider() {
     }
 
     companion object {
+        /** Offers a folder on the computer. Returns its address, like Android's file picker. */
+        fun offer(folder: File): Uri {
+            val info = ProviderInfo().apply {
+                authority = AUTHORITY
+                exported = true
+                grantUriPermissions = true
+                readPermission = "android.permission.MANAGE_DOCUMENTS"
+                writePermission = "android.permission.MANAGE_DOCUMENTS"
+            }
+            Robolectric.buildContentProvider(FolderProvider::class.java).create(info)
+            return DocumentsContract.buildTreeDocumentUri(AUTHORITY, folder.path)
+        }
+
         const val AUTHORITY = "net.quinnmchugh.checklists.test"
     }
 }

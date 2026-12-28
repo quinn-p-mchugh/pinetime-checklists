@@ -32,6 +32,28 @@ class FakeFolder(private val clock: () -> LocalDateTime) : ChecklistFolder {
         edit(name, text)
     }
 
+    override fun readBytes(name: String): ByteArray = stored.getValue(name).text.encodeToByteArray()
+
+    /** Refuses to create, rename, and delete files, like some cloud storage. */
+    var isRefusing = false
+
+    override fun create(name: String, text: String): String? {
+        if (isRefusing) return null
+        edit(name, text)
+        return name
+    }
+
+    override fun rename(name: String, newName: String): String? {
+        if (isRefusing) return null
+        stored[newName] = checkNotNull(stored.remove(name))
+        return newName
+    }
+
+    override fun delete(name: String): Boolean {
+        if (!isRefusing) stored -= name
+        return !isRefusing
+    }
+
     override fun readHistory() = history
 
     override fun changeHistory(change: History.Change) {

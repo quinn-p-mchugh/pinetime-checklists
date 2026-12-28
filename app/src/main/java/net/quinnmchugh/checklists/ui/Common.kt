@@ -6,6 +6,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,10 +53,10 @@ fun ChecklistTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colors, content = content)
 }
 
-/** A title bar with a button that goes back. */
+/** A title bar with a button that goes back, and other buttons on the right. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BackTopBar(title: String, onBack: () -> Unit) {
+fun BackTopBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
     TopAppBar(
         title = {
             Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -65,6 +66,7 @@ fun BackTopBar(title: String, onBack: () -> Unit) {
                 Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back))
             }
         },
+        actions = actions,
     )
 }
 
@@ -98,7 +100,7 @@ fun ProblemBanner(problem: SyncProblem?) {
 @Composable
 private fun problemText(problem: SyncProblem): String = when (problem) {
     SyncProblem.FOLDER_UNAVAILABLE -> stringResource(R.string.folder_unavailable)
-    SyncProblem.HISTORY_COLUMNS -> stringResource(R.string.history_columns, History.FILE_NAME, History.HEADER)
+    SyncProblem.HISTORY_COLUMNS -> stringResource(R.string.history_columns, History.FILE_NAME, History.COLUMNS)
     SyncProblem.HISTORY_ENCODING -> stringResource(R.string.history_encoding, History.FILE_NAME)
 }
 

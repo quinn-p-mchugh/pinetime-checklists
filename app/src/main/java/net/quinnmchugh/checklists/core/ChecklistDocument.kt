@@ -6,11 +6,22 @@ import java.time.format.DateTimeFormatter
 /**
  * One checkbox line in a markdown file.
  *
- * @property text The text after the checkbox, as written in the file.
+ * @property text The text after the checkbox, as written in the file, without the marker.
  * @property isChecked Whether the box is checked.
  * @property markPosition Where the character between the brackets is in the file's text.
+ * @property marker What identifies the item, or null. In the file it follows the text, like `^0k3f9a2`.
+ *   [Obsidian](https://obsidian.md/help/links) uses the same form.
+ * @property textRange Where the text is in the file's text.
+ * @property contentEnd Where the marker ends in the file's text, or the text if there is no marker.
  */
-data class DocumentItem(val text: String, val isChecked: Boolean, val markPosition: Int)
+data class DocumentItem(
+    val text: String,
+    val isChecked: Boolean,
+    val markPosition: Int,
+    val marker: String?,
+    val textRange: IntRange,
+    val contentEnd: Int,
+)
 
 /**
  * A markdown file with checkboxes.
@@ -48,6 +59,38 @@ class ChecklistDocument(val source: String) {
             .filter { (item, isChecked) -> item.isChecked != isChecked }
             .forEach { (item, isChecked) -> text.setCharAt(item.markPosition, if (isChecked) 'x' else ' ') }
         return ChecklistDocument(text.toString())
+    }
+
+    /**
+     * Gives items their markers.
+     *
+     * Args:
+     *   markers: The new marker of each item, in the order of [items], or null to leave the item as it is.
+     *
+     * Returns:
+     *   The changed document.
+     */
+    fun withMarkers(markers: List<String?>): ChecklistDocument {
+        require(markers.size == items.size) { "Expected ${items.size} markers but got ${markers.size}" }
+        val text = StringBuilder(source)
+        // From the end, so that the earlier positions stay correct
+        items.zip(markers).asReversed()
+            .filter { (item, marker) -> marker != null && marker != item.marker }
+            .forEach { (item, marker) -> text.replace(item.textRange.last + 1, item.contentEnd, " ^$marker") }
+        return ChecklistDocument(text.toString())
+    }
+
+    /** The ID of each item, if this is the file of the list with this name. */
+    fun itemIds(list: String): List<UInt> = ItemId.forItems(list, items.map { it.text }, items.map { it.marker })
+
+    /** The text without anything that the app itself changes in the background: marks and markers. */
+    fun withoutAppChanges(): String {
+        val text = StringBuilder(source)
+        items.asReversed().forEach { item ->
+            text.delete(item.textRange.last + 1, item.contentEnd)
+            text.setCharAt(item.markPosition, ' ')
+        }
+        return text.toString()
     }
 
     /**
@@ -111,9 +154,20 @@ class ChecklistDocument(val source: String) {
     private fun parseItem(line: Line): DocumentItem? {
         val match = ITEM.matchEntire(line.text) ?: return null
         val mark = checkNotNull(match.groups[1])
-        val text = checkNotNull(match.groups[2]).value.trim()
-        if (text.isEmpty()) return null
-        return DocumentItem(text, isChecked = mark.value != " ", markPosition = line.start + mark.range.first)
+        val content = checkNotNull(match.groups[2])
+        val trimmed = content.value.trim()
+        if (trimmed.isEmpty()) return null
+        val markerMatch = MARKER.find(trimmed)
+        val text = trimmed.substring(0, markerMatch?.range?.first ?: trimmed.length)
+        val textStart = line.start + content.range.first + content.value.indexOf(trimmed)
+        return DocumentItem(
+            text = text,
+            isChecked = mark.value != " ",
+            markPosition = line.start + mark.range.first,
+            marker = markerMatch?.groupValues?.get(1),
+            textRange = textStart until textStart + text.length,
+            contentEnd = textStart + trimmed.length,
+        )
     }
 
     /** A line without its line break. Positions count characters from the start of the file. */
@@ -130,6 +184,7 @@ class ChecklistDocument(val source: String) {
         private const val BYTE_ORDER_MARK = "\uFEFF"
         private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm")
         private val ITEM = Regex("""\s*(?:[-*+]|\d{1,9}[.)])\s+\[([ xX])]\s+(.*)""")
+        private val MARKER = Regex("""(?<=\S)\s+\^([A-Za-z0-9-]+)$""")
         private val FENCE = Regex("""^\s*(`{3,}|~{3,})""")
         private val RESET_LINE = Regex("""$RESET_KEY\s*:.*""")
         private val TIME = Regex("""(\d{1,2}):(\d{2})""")

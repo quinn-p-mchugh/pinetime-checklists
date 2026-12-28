@@ -9,9 +9,10 @@ import java.util.zip.CRC32
  *
  * @property bytes The encoded lists.
  * @property items The items on the watch, in its order.
- * @property itemCounts How many items of each list are on the watch. It has no entry for lists that are not on the watch.
+ * @property itemCounts How many items of each list are on the watch, by the place of the list in the app's state. It has no
+ *   entry for lists that are not on the watch.
  */
-class WatchContent private constructor(val bytes: ByteArray, val items: List<Item>, val itemCounts: List<Int>) {
+class WatchContent private constructor(val bytes: ByteArray, val items: List<Item>, val itemCounts: Map<Int, Int>) {
     /** An item on the watch, with its place in the app's state. */
     data class Item(val id: UInt, val listIndex: Int, val itemIndex: Int)
 
@@ -45,23 +46,30 @@ class WatchContent private constructor(val bytes: ByteArray, val items: List<Ite
         private const val ENTRY_SIZE = 8
         private const val NO_RESET = 0xFFFF
 
+        /** Marks the first item of the list that a swipe on the watch face opens. */
+        private const val SHORTCUT_FLAG: Byte = 1
+
         /**
          * Encodes the lists that fit on the watch.
          *
          * Args:
-         *   lists: The lists. The watch gets the first [MAX_LISTS] of them, and of each list the first items that fit.
+         *   lists: The lists. The watch gets the first [MAX_LISTS] that have items and belong on it, and of each list the
+         *     first items that fit.
+         *   shortcut: The name of the list that opens with a swipe on the watch face, or null.
          *
          * Returns:
          *   The content for the watch.
          */
-        fun of(lists: List<ListState>): WatchContent {
-            val watchLists = lists.take(MAX_LISTS)
+        fun of(lists: List<ListState>, shortcut: String? = null): WatchContent {
+            val places = lists.indices.filter { lists[it].isOnWatch && lists[it].items.isNotEmpty() }.take(MAX_LISTS)
+            val watchLists = places.map(lists::get)
             val names = watchLists.map { WatchText.convert(it.name, MAX_NAME_LENGTH) }
             val room = Room(MAX_SIZE - HEADER_SIZE - names.sumOf { ENTRY_SIZE + it.length })
             val textsByList = watchLists.map { textsThatFit(it, room) }
-            val items = watchLists.flatMapIndexed { listIndex, list ->
-                list.itemIds().take(textsByList[listIndex].size).mapIndexed { itemIndex, id -> Item(id, listIndex, itemIndex) }
+            val items = watchLists.flatMapIndexed { index, list ->
+                list.itemIds().take(textsByList[index].size).mapIndexed { itemIndex, id -> Item(id, places[index], itemIndex) }
             }
+            val shortcutPlace = lists.indexOfFirst { it.name == shortcut }
             val itemCounts = textsByList.map { it.size }
             val texts = textsByList.flatten()
 
@@ -70,9 +78,9 @@ class WatchContent private constructor(val bytes: ByteArray, val items: List<Ite
             val buffer = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
             buffer.put(FORMAT).put(watchLists.size.toByte()).putShort(items.size.toShort())
             writeLists(buffer, watchLists, names, itemCounts, textStart)
-            writeItems(buffer, items, texts, textStart + names.sumOf { it.length })
+            writeItems(buffer, items, texts, textStart + names.sumOf { it.length }, shortcutPlace)
             (names + texts).forEach { buffer.put(it.toByteArray(Charsets.US_ASCII)) }
-            return WatchContent(buffer.array(), items, itemCounts)
+            return WatchContent(buffer.array(), items, places.zip(itemCounts).toMap())
         }
 
         private fun textsThatFit(list: ListState, room: Room): List<String> = list.items
@@ -98,10 +106,17 @@ class WatchContent private constructor(val bytes: ByteArray, val items: List<Ite
             }
         }
 
-        private fun writeItems(buffer: ByteBuffer, items: List<Item>, texts: List<String>, textStart: Int) {
+        private fun writeItems(
+            buffer: ByteBuffer,
+            items: List<Item>,
+            texts: List<String>,
+            textStart: Int,
+            shortcutPlace: Int,
+        ) {
             var textPosition = textStart
             items.zip(texts).forEach { (item, text) ->
-                buffer.putInt(item.id.toInt()).putShort(textPosition.toShort()).put(text.length.toByte()).put(0)
+                buffer.putInt(item.id.toInt()).putShort(textPosition.toShort()).put(text.length.toByte())
+                buffer.put(if (item.listIndex == shortcutPlace && item.itemIndex == 0) SHORTCUT_FLAG else 0)
                 textPosition += text.length
             }
         }

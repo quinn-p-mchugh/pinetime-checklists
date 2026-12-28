@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import android.util.Log
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -20,15 +21,16 @@ import net.quinnmchugh.checklists.core.UnreadableHistoryException
 class DocumentFolder(private val resolver: ContentResolver, private val treeUri: Uri) : ChecklistFolder {
     private data class Entry(val name: String, val uri: Uri, val modifiedAt: LocalDateTime?)
 
+    private val folderUri: Uri
+        get() = DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
+
     private var markdownFiles = emptyMap<String, Entry>()
 
     /** The name of the folder. */
-    fun name(): String? {
-        val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
-        return resolver.query(uri, arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { cursor ->
+    fun name(): String? =
+        resolver.query(folderUri, arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }
-    }
 
     override fun files(): List<ChecklistFile> {
         markdownFiles = entries()
@@ -37,9 +39,55 @@ class DocumentFolder(private val resolver: ContentResolver, private val treeUri:
         return markdownFiles.map { (name, entry) -> ChecklistFile(name, entry.modifiedAt) }
     }
 
-    override fun read(name: String): String? = decode(readBytes(markdownFiles.getValue(name).uri))
+    override fun read(name: String): String? = decode(readBytes(name))
+
+    override fun readBytes(name: String): ByteArray = readBytes(markdownFiles.getValue(name).uri)
 
     override fun write(name: String, text: String) = overwrite(markdownFiles.getValue(name).uri, text)
+
+    override fun create(name: String, text: String): String? = unlessRefused {
+        val uri = DocumentsContract.createDocument(resolver, folderUri, MARKDOWN_TYPE, name + MARKDOWN_EXTENSION)
+        uri?.let {
+            overwrite(it, text)
+            markdownNameOf(it, name)
+        }
+    }
+
+    override fun rename(name: String, newName: String): String? = unlessRefused {
+        val uri = markdownFiles.getValue(name).uri
+        // Storage that ignores case would find the file itself in the way, so it gets another name in between
+        val start = if (name.equals(newName, ignoreCase = true)) renameDocument(uri, "$newName (renaming)") else uri
+        start?.let { renameDocument(it, newName) }?.let { markdownNameOf(it, newName) }
+    }
+
+    override fun delete(name: String): Boolean =
+        unlessRefused { DocumentsContract.deleteDocument(resolver, markdownFiles.getValue(name).uri) } ?: false
+
+    /** Returns where the file is after renaming. Some storage keeps the address and returns null. */
+    private fun renameDocument(uri: Uri, newName: String): Uri? =
+        DocumentsContract.renameDocument(resolver, uri, newName + MARKDOWN_EXTENSION) ?: uri
+
+    /** Reads the folder again and returns the name that a file really got. */
+    private fun markdownNameOf(uri: Uri, wanted: String): String {
+        files()
+        val id = DocumentsContract.getDocumentId(uri)
+        return markdownFiles.values.firstOrNull { DocumentsContract.getDocumentId(it.uri) == id }
+            ?.name?.dropLast(MARKDOWN_EXTENSION.length) ?: wanted
+    }
+
+    /** Runs an action. Returns null if the app that offers the folder does not support it. */
+    private fun <T> unlessRefused(action: () -> T): T? = try {
+        action()
+    } catch (error: UnsupportedOperationException) {
+        refused(error)
+    } catch (error: IllegalStateException) {
+        refused(error)
+    }
+
+    private fun refused(error: Exception): Nothing? {
+        Log.w("DocumentFolder", "The storage refused a change", error)
+        return null
+    }
 
     override fun readHistory(): String? =
         historyUri()?.let { decode(readBytes(it)) ?: throw UnreadableHistoryException() }
@@ -54,11 +102,8 @@ class DocumentFolder(private val resolver: ContentResolver, private val treeUri:
 
     private fun historyUri(): Uri? = entries().firstOrNull { it.name == History.FILE_NAME }?.uri
 
-    private fun createHistory(): Uri {
-        val folderUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
-        return DocumentsContract.createDocument(resolver, folderUri, "text/csv", History.FILE_NAME)
-            ?: throw IOException("Could not create ${History.FILE_NAME}")
-    }
+    private fun createHistory(): Uri = DocumentsContract.createDocument(resolver, folderUri, "text/csv", History.FILE_NAME)
+        ?: throw IOException("Could not create ${History.FILE_NAME}")
 
     private fun entries(): List<Entry> {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
@@ -102,6 +147,7 @@ class DocumentFolder(private val resolver: ContentResolver, private val treeUri:
 
     private companion object {
         const val MARKDOWN_EXTENSION = ".md"
+        const val MARKDOWN_TYPE = "text/markdown"
 
         fun toLocalTime(milliseconds: Long): LocalDateTime =
             LocalDateTime.ofInstant(Instant.ofEpochMilli(milliseconds), ZoneId.systemDefault())

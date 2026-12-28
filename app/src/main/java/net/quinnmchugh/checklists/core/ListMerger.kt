@@ -42,8 +42,9 @@ object ListMerger {
             name = name,
             resetMinute = document.resetTime?.let { it.toSecondOfDay() / 60 },
             seenAt = now.toLocalSeconds(),
-            items = mergeItems(name, document.items, previous, changeTime),
+            items = mergeItems(name, document, previous, changeTime),
             frozenDay = previous?.let { frozenDay(it, document.resetTime) },
+            isOnWatch = previous?.isOnWatch ?: true,
         )
         val reset = current.resetTime
         if (previous?.resetTime == null || reset == null) return MergeResult(current, emptyList())
@@ -66,20 +67,19 @@ object ListMerger {
     /** Keeps the change times of items that did not change. */
     private fun mergeItems(
         name: String,
-        items: List<DocumentItem>,
+        document: ChecklistDocument,
         previous: ListState?,
         changeTime: Long,
     ): List<ItemState> {
         val known = previous?.itemsById().orEmpty()
-        val ids = ItemId.forItems(name, items.map { it.text })
-        return items.zip(ids).map { (item, id) ->
+        return document.items.zip(document.itemIds(name)).map { (item, id) ->
             val old = known[id]
             val changedAt = when {
                 old != null && old.isChecked == item.isChecked -> old.changedAt
                 old == null && !item.isChecked -> 0
                 else -> changeTime
             }
-            ItemState(item.text, item.isChecked, changedAt)
+            ItemState(item.text, item.isChecked, changedAt, item.marker)
         }
     }
 
@@ -120,8 +120,9 @@ object ListMerger {
     private fun ListState.unchecked(): ListState = copy(items = items.map { it.copy(isChecked = false) })
 
     private fun historyOf(list: ListState, date: LocalDate): List<HistoryEntry> =
-        list.items.zip(ItemId.occurrences(list.items.map { it.text })) { item, occurrence ->
+        ItemId.occurrences(list.items.map { it.text }).zip(list.itemIds()).mapIndexed { index, (occurrence, id) ->
+            val item = list.items[index]
             val completedAt = if (item.isChecked && item.changedAt > 0) localTimeOf(item.changedAt) else null
-            HistoryEntry(date, list.name, item.text, item.isChecked, completedAt, occurrence)
+            HistoryEntry(date, list.name, item.text, item.isChecked, completedAt, id, occurrence)
         }
 }

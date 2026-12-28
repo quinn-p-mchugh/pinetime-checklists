@@ -1,7 +1,5 @@
 package net.quinnmchugh.checklists.data
 
-import android.content.pm.ProviderInfo
-import android.provider.DocumentsContract
 import java.io.File
 import net.quinnmchugh.checklists.core.ChecklistState
 import net.quinnmchugh.checklists.core.History
@@ -18,7 +16,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -33,15 +30,7 @@ class DocumentFolderTest {
 
     @Before
     fun offerFolder() {
-        val info = ProviderInfo().apply {
-            authority = FolderProvider.AUTHORITY
-            exported = true
-            grantUriPermissions = true
-            readPermission = "android.permission.MANAGE_DOCUMENTS"
-            writePermission = "android.permission.MANAGE_DOCUMENTS"
-        }
-        Robolectric.buildContentProvider(FolderProvider::class.java).create(info)
-        val tree = DocumentsContract.buildTreeDocumentUri(FolderProvider.AUTHORITY, temporary.root.path)
+        val tree = FolderProvider.offer(temporary.root)
         folder = DocumentFolder(RuntimeEnvironment.getApplication().contentResolver, tree)
     }
 
@@ -61,6 +50,25 @@ class DocumentFolderTest {
         assertEquals("- [x] a", file("Shop.md").readText())
         folder.write("Shop", "- [x] a much longer text")
         assertEquals("- [x] a much longer text", folder.read("Shop"))
+    }
+
+    @Test
+    fun `creates, renames, and deletes files`() {
+        assertEquals("Trip", folder.create("Trip", "- [ ] Tent"))
+        assertEquals("- [ ] Tent", folder.read("Trip"))
+        assertEquals("trip", folder.rename("Trip", "trip"))
+        assertEquals("Holiday 2.0", folder.rename("trip", "Holiday 2.0"))
+        assertEquals("- [ ] Tent", file("Holiday 2.0.md").readText())
+        assertEquals(1, folder.files().size)
+        assertEquals(true, folder.delete("Holiday 2.0"))
+        assertEquals(0, folder.files().size)
+    }
+
+    @Test
+    fun `returns the name that the storage chose`() {
+        file("trip.md").writeText("- [ ] a")
+        assertEquals("Trip (1)", folder.create("Trip", ""))
+        assertEquals("- [ ] a", file("trip.md").readText())
     }
 
     @Test

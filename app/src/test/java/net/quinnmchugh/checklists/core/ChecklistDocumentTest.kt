@@ -29,6 +29,17 @@ class ChecklistDocumentTest {
     }
 
     @Test
+    fun `reads and writes markers`() {
+        val source = "- [ ] Stretch  ^my-note \r\n- [x] 2 ^ 3\r\n- [ ] ^alone\r\n1. [ ] Käse 🌱\t\r\n"
+        val document = ChecklistDocument(source)
+        assertEquals(listOf("Stretch", "2 ^ 3", "^alone", "Käse 🌱"), document.items.map { it.text })
+        assertEquals(listOf("my-note", null, null, null), document.items.map { it.marker })
+        val marked = document.withMarkers(listOf(null, "a", "b", "c"))
+        assertEquals("- [ ] Stretch  ^my-note \r\n- [x] 2 ^ 3 ^a\r\n- [ ] ^alone ^b\r\n1. [ ] Käse 🌱 ^c\t\r\n", marked.source)
+        assertEquals(document.withoutAppChanges(), marked.withChecked(listOf(true, false, true, true)).withoutAppChanges())
+    }
+
+    @Test
     fun `reads reset times`() {
         fun reset(line: String) = ChecklistDocument("---\ntitle: x\n$line\n---\n- [ ] a")
         assertEquals(LocalTime.of(4, 0), reset("reset: \"04:00\"").resetTime)

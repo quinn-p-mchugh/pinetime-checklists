@@ -8,15 +8,38 @@
     <string name="change_folder">Change folder</string>
     <string name="folder_name">Folder: %1$s</string>
     <string name="welcome_title">Choose your checklist folder</string>
-    <string name="welcome_text">Each markdown file (.md) with checkboxes in that folder becomes a list on your watch. The app changes only the checkboxes and, if you turn on daily clearing, the reset time at the top of the file.</string>
+    <string name="welcome_text">Each markdown file (.md) with checkboxes in that folder becomes a list on your watch. You can also make new lists in the app. It saves them as files there, so other apps can open them too.</string>
 
     <!-- Lists -->
     <string name="no_lists_title">No checklists here yet</string>
-    <string name="no_lists_text">Add a file that ends in .md to this folder, with one line for each item:</string>
+    <string name="no_lists_text">Tap New list to make one. Or add a file that ends in .md to this folder, with one line for each item:</string>
     <string name="no_lists_example" translatable="false">- [ ] Water the plants\n- [ ] Pack lunch</string>
     <string name="progress" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
     <string name="clears_daily">Clears daily at %1$s</string>
     <string name="check_again">Check files again</string>
+
+    <string name="no_items">No items yet</string>
+    <string name="new_list">New list</string>
+    <string name="create">Create</string>
+    <string name="list_order">List order</string>
+    <string name="order_on_watch">The watch shows the lists in the same order.</string>
+    <string name="a_to_z">A to Z</string>
+    <string name="my_order">My order</string>
+    <string name="move">Move %1$s</string>
+    <string name="move_to_top">Move to top</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+
+    <!-- Names of lists -->
+    <string name="name">Name</string>
+    <string name="name_characters">These characters do not work in file names: %1$s</string>
+    <string name="name_dot">A name cannot start with a dot</string>
+    <string name="name_length">This name is too long</string>
+    <string name="name_taken">There is already a file with this name</string>
+    <string name="name_cut">The watch shows: %1$s</string>
+    <string name="rename">Rename</string>
+    <string name="rename_title">Rename list</string>
+    <string name="rename_note">Its rows in %1$s get the new name too</string>
 
     <!-- Watch status -->
     <string name="watch">Watch</string>
@@ -30,6 +53,45 @@
     <string name="use_other_watch">Switch to the other watch</string>
 
     <!-- One list -->
+    <string name="more">More options</string>
+    <string name="uncheck_all">Uncheck all</string>
+    <string name="unchecked_all">All items are unchecked</string>
+    <string name="undo">Undo</string>
+    <string name="list_settings">List settings</string>
+    <string name="settings_of">Settings: %1$s</string>
+    <string name="delete">Delete</string>
+    <string name="delete_list">Delete list</string>
+    <string name="delete_title">Delete \"%1$s\"?</string>
+    <string name="delete_list_text">This deletes %1$s from your folder. You cannot undo this. Its rows in %2$s stay.</string>
+    <string name="show_on_watch">Show on the watch</string>
+    <string name="show_on_watch_on">This list is on the phone and the watch</string>
+    <string name="show_on_watch_off">This list is only on the phone</string>
+    <string name="shortcut">Open from the watch face</string>
+    <string name="shortcut_explanation">Swipe left on the watch face to open this list. This needs watch firmware 1.4 or newer.</string>
+    <string name="shortcut_other">Right now that opens \"%1$s\".</string>
+
+    <!-- Editing -->
+    <string name="add">Add</string>
+    <string name="add_item">Add item</string>
+    <string name="item">Item</string>
+    <string name="empty_item">empty item</string>
+    <string name="item_cut">The watch shows this only up to character %1$d</string>
+    <string name="edit_items">Edit items</string>
+    <string name="edit_as_text">Edit as text</string>
+    <string name="markdown_text">Markdown text of the file</string>
+    <string name="done">Done</string>
+    <string name="delete_name">Delete %1$s</string>
+    <plurals name="delete_emptied_title">
+        <item quantity="one">Delete the item without text?</item>
+        <item quantity="other">Delete %1$d items without text?</item>
+    </plurals>
+    <string name="conflict_title">\"%1$s\" has changed</string>
+    <string name="conflict_text">Another app changed or deleted this file while you were editing. Which version do you want to keep? The other one is lost.</string>
+    <string name="keep_mine">Keep my version</string>
+    <string name="keep_other">Keep the other version</string>
+    <string name="not_saved">This could not be saved. The storage of the folder may not allow it.</string>
+
+    <!-- Daily clearing -->
     <string name="clear_daily">Clear every day</string>
     <string name="clear_daily_off">Checks stay until you remove them</string>
     <string name="clear_daily_on">Each day\'s results go to %1$s</string>
@@ -40,7 +102,7 @@
     <!-- Problems -->
     <string name="problem">Problem</string>
     <string name="folder_unavailable">Changes are not saved, because the app cannot use the folder. It may have been moved or deleted. Choose it again in the list overview.</string>
-    <string name="history_columns">Changes are not saved, because the first line of %1$s is different. Change it back to: %2$s</string>
+    <string name="history_columns">Changes are not saved, because the first line of %1$s is different. It must start with: %2$s</string>
     <string name="history_encoding">Changes are not saved, because %1$s is not a UTF-8 text file. Save it again as UTF-8, or rename it so that the app starts a new one.</string>
     <string name="unreadable_file">\"%1$s\" is not a UTF-8 text file, so it is not shown</string>
     <string name="invalid_reset">The reset time in this file is not valid, so the list does not clear. Write it like this: reset: \"04:00\"</string>
@@ -63,6 +125,13 @@
     <string name="setup_step_filter">Set the characteristic filter to this value. Do not leave it empty, because that can make firmware updates fail.</string>
     <string name="setup_step_package">Set the package to this value.</string>
     <string name="setup_step_reconnect">Disconnect the watch in Gadgetbridge and connect it again.</string>
+    <string name="not_synced_title">If the watch says \"Not synced\"</string>
+    <string name="no_message_yet">No message from the watch has reached this app yet. Check the steps above first. If they are done, Android may still remember the watch from before the firmware update. Pair it again:</string>
+    <string name="had_message">Messages from the watch have reached this app before. Open this app once, then tap an item on the watch. If that does not help, pair the watch again:</string>
+    <string name="repair_disconnect">Disconnect the watch in Gadgetbridge. Do not delete it there, because that also deletes the settings above.</string>
+    <string name="repair_forget">In Android\'s Bluetooth settings, choose the watch, then <b>Forget</b>.</string>
+    <string name="repair_bluetooth">Turn Bluetooth off and on again on the phone.</string>
+    <string name="repair_connect">Connect the watch in Gadgetbridge, and enter the code if the watch shows one.</string>
     <string name="copy_filter">Copy characteristic filter</string>
     <string name="copy_package">Copy package</string>
     <string name="open_gadgetbridge">Open Gadgetbridge</string>

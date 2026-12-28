@@ -60,7 +60,15 @@ object WatchEvents {
                 if (list.isFrozen(endedDay) || time < now.minusDays(MAX_CORRECTION_DAYS)) return@forEach
                 val completedAt = if (event.isChecked) time else null
                 corrections[CorrectionKey(position, endedDay)] =
-                    HistoryEntry(endedDay, list.name, item.text, event.isChecked, completedAt, list.occurrenceOf(position))
+                    HistoryEntry(
+                        endedDay,
+                        list.name,
+                        item.text,
+                        event.isChecked,
+                        completedAt,
+                        event.itemId,
+                        list.occurrenceOf(position),
+                    )
             } else if (time.toLocalSeconds() + CLOCK_DIFFERENCE_SECONDS >= item.changedAt) {
                 items[position.listIndex][position.itemIndex] =
                     item.copy(isChecked = event.isChecked, changedAt = time.toLocalSeconds())
