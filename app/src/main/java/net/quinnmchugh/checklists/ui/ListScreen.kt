@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -161,7 +160,6 @@ fun ListScreen(list: ListUi, fileNames: List<String>, problem: SyncProblem?, act
                     ItemRow(item, onCheckedChange = { actions.onCheckedChange(item.key, it) })
                 }
             }
-            HorizontalDivider()
             NewItemField(newItem, onChange = { newItem = it }, onAdd = ::add)
         }
     }
@@ -210,21 +208,24 @@ private fun ListMenu(entries: List<Pair<Int, () -> Unit>>) {
 /** Adds items without opening the editor. It stays below the items, so that it is always in reach. */
 @Composable
 private fun NewItemField(text: String, onChange: (String) -> Unit, onAdd: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         TextField(
             value = text,
             // A line break comes from the Enter key or a pasted list
             onValueChange = { if ('\n' in it) onAdd(it.trim()) else onChange(it) },
             modifier = Modifier.weight(1f),
-            placeholder = { Text(stringResource(R.string.add_item)) },
+            // A label stays visible while someone types, unlike a placeholder
+            label = { Text(stringResource(R.string.add_item)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onAdd(text) }),
             maxLines = 4,
-            colors = plainFieldColors(),
         )
         if (text.isNotBlank()) {
-            TextButton(onClick = { onAdd(text) }, Modifier.padding(horizontal = 8.dp)) { Text(stringResource(R.string.add)) }
+            TextButton(onClick = { onAdd(text) }, Modifier.padding(start = 8.dp)) { Text(stringResource(R.string.add)) }
         }
     }
 }
