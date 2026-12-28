@@ -39,8 +39,13 @@ data class ListUi(
 /**
  * @property lastContact When the watch last wrote, or null if it never did.
  * @property hasCurrentLists Whether the watch had the current lists then.
+ * @property isOtherWaiting Whether another watch tried to sync.
  */
-data class WatchUi(val lastContact: LocalDateTime? = null, val hasCurrentLists: Boolean = false)
+data class WatchUi(
+    val lastContact: LocalDateTime? = null,
+    val hasCurrentLists: Boolean = false,
+    val isOtherWaiting: Boolean = false,
+)
 
 data class FolderStatus(val isChosen: Boolean = false, val name: String? = null, val isLoading: Boolean = true)
 
@@ -59,6 +64,7 @@ data class UiState(
             problem: SyncProblem?,
             unsavedChecks: Map<ItemKey, Boolean>,
             folder: FolderStatus,
+            otherWatch: String?,
         ) = UiState(
             folder = folder,
             lists = overview.lists.mapIndexed { index, list ->
@@ -68,6 +74,7 @@ data class UiState(
             watch = WatchUi(
                 lastContact = overview.watch.lastContact?.let(::localTimeOf),
                 hasCurrentLists = overview.watch.revision == overview.watchContent.revision,
+                isOtherWaiting = otherWatch != null,
             ),
             problem = problem,
         )

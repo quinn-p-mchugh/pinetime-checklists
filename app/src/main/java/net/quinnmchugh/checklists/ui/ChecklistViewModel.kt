@@ -28,8 +28,9 @@ class ChecklistViewModel(private val app: ChecklistApp) : ViewModel() {
         app.sync.problem,
         unsavedChecks,
         folderStatus,
-    ) { overview, problem, unsaved, folder ->
-        UiState.of(overview, problem, unsaved, folder)
+        app.sync.otherWatch,
+    ) { overview, problem, unsaved, folder, otherWatch ->
+        UiState.of(overview, problem, unsaved, folder, otherWatch)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_DELAY), UiState())
 
     /** Reads the files again. */
@@ -69,6 +70,9 @@ class ChecklistViewModel(private val app: ChecklistApp) : ViewModel() {
     fun setResetTime(list: String, time: LocalTime?) {
         background.launch { app.sync.setResetTime(list, time) }
     }
+
+    /** Syncs with the other watch that tried to, instead of the one so far. */
+    fun useOtherWatch() = app.sync.useOtherWatch()
 
     /** Returns an intent that opens Gadgetbridge, or null if it is not installed. */
     fun gadgetbridgeIntent(): Intent? = app.gadgetbridge.launchIntent()

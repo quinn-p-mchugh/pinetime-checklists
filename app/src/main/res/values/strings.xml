@@ -25,6 +25,10 @@
     <string name="watch_waiting">Waiting for the watch. Last contact: %1$s</string>
     <string name="set_up_watch">Set up watch</string>
 
+    <string name="other_watch">Another watch is trying to sync</string>
+    <string name="other_watch_explanation">Another watch is trying to sync. Switch only if you have a new watch. The one you use now then stops syncing.</string>
+    <string name="use_other_watch">Switch to the other watch</string>
+
     <!-- One list -->
     <string name="clear_daily">Clear every day</string>
     <string name="clear_daily_off">Checks stay until you remove them</string>
@@ -35,8 +39,9 @@
 
     <!-- Problems -->
     <string name="problem">Problem</string>
-    <string name="folder_unavailable">The app cannot use the folder. It may have been moved or deleted. Choose it again.</string>
-    <string name="history_columns">Nothing was cleared, because the first line of %1$s has changed. Change it back to: %2$s</string>
+    <string name="folder_unavailable">Changes are not saved, because the app cannot use the folder. It may have been moved or deleted. Choose it again in the list overview.</string>
+    <string name="history_columns">Changes are not saved, because the first line of %1$s is different. Change it back to: %2$s</string>
+    <string name="history_encoding">Changes are not saved, because %1$s is not a UTF-8 text file. Save it again as UTF-8, or rename it so that the app starts a new one.</string>
     <string name="unreadable_file">\"%1$s\" is not a UTF-8 text file, so it is not shown</string>
     <string name="invalid_reset">The reset time in this file is not valid, so the list does not clear. Write it like this: reset: \"04:00\"</string>
     <string name="list_not_on_watch" tools:ignore="PluralsCandidate">Not on the watch, which holds %1$d lists</string>

@@ -18,6 +18,9 @@ object WatchEvents {
     private const val MAX_CLOCK_LEAD_MINUTES = 5L
     private const val MAX_AGE_DAYS = 365L
 
+    /** Older taps do not change the history, so that a false message cannot rewrite much of it. */
+    private const val MAX_CORRECTION_DAYS = 14L
+
     /** How far the clocks of the watch and the phone may differ without affecting which change is newer. */
     private const val CLOCK_DIFFERENCE_SECONDS = 30L
 
@@ -28,7 +31,8 @@ object WatchEvents {
     /**
      * Applies taps in the order they happened.
      *
-     * A tap from a day that has ended corrects the history. A tap that is older than a change on the phone does nothing.
+     * A tap from a day that has ended corrects the history, unless that day is frozen or too long ago.
+     * A tap that is older than a change on the phone does nothing.
      * A tap on an item that no longer exists is ignored.
      *
      * Args:
@@ -53,6 +57,7 @@ object WatchEvents {
             val time = plausibleTime(event, now)
             val endedDay = list.resetTime?.let { endedDayOf(it, time, now) }
             if (endedDay != null) {
+                if (list.isFrozen(endedDay) || time < now.minusDays(MAX_CORRECTION_DAYS)) return@forEach
                 val completedAt = if (event.isChecked) time else null
                 corrections[CorrectionKey(position, endedDay)] =
                     HistoryEntry(endedDay, list.name, item.text, event.isChecked, completedAt, list.occurrenceOf(position))

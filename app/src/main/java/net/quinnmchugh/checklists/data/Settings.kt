@@ -16,7 +16,7 @@ class Settings(context: Context) {
     /** The chosen folder, or null if none is chosen. */
     val folder: StateFlow<Uri?> = mutableFolder.asStateFlow()
 
-    /** The Bluetooth address of the watch. The app learns it from the watch's first message. */
+    /** The Bluetooth address of the watch. The app learns it from the first message, or when the person switches. */
     var watchAddress: String?
         get() = preferences.getString(WATCH_ADDRESS, null)
         set(value) = preferences.edit { putString(WATCH_ADDRESS, value) }

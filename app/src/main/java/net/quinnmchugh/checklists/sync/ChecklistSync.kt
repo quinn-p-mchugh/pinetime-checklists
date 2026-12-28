@@ -12,10 +12,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import net.quinnmchugh.checklists.core.ChecklistRepository
 import net.quinnmchugh.checklists.core.UnexpectedHistoryException
+import net.quinnmchugh.checklists.core.UnreadableHistoryException
 import net.quinnmchugh.checklists.data.Settings
 
 /** A problem that stops the app from working until the person fixes it. */
-enum class SyncProblem { FOLDER_UNAVAILABLE, HISTORY_COLUMNS }
+enum class SyncProblem { FOLDER_UNAVAILABLE, HISTORY_COLUMNS, HISTORY_ENCODING }
 
 /**
  * Runs every change through the repository and then tells the watch about it.
@@ -36,6 +37,11 @@ class ChecklistSync(
     /** The current problem, or null if everything works. */
     val problem: StateFlow<SyncProblem?> = mutableProblem.asStateFlow()
 
+    private val mutableOtherWatch = MutableStateFlow<String?>(null)
+
+    /** The Bluetooth address of another watch that tried to sync, or null if there is none. */
+    val otherWatch: StateFlow<String?> = mutableOtherWatch.asStateFlow()
+
     /** Reads the files again and clears the lists that are due. */
     suspend fun refresh() = change { repository.refresh() }
 
@@ -46,12 +52,27 @@ class ChecklistSync(
     /** Changes when a list clears. See [ChecklistRepository.setResetTime]. */
     suspend fun setResetTime(list: String, time: LocalTime?) = change { repository.setResetTime(list, time) }
 
-    /** Handles a message from the watch and answers it. */
+    /**
+     * Handles a message from the watch and answers it.
+     *
+     * Messages from another address are ignored until the person chooses that watch, because any app can send them.
+     */
     suspend fun onMessage(message: ReceivedMessage) {
+        val knownAddress = settings.watchAddress
+        if (knownAddress != null && !knownAddress.equals(message.address, ignoreCase = true)) {
+            mutableOtherWatch.value = message.address
+            return
+        }
         settings.watchAddress = message.address
         val answer = reportingProblems { repository.answerWatch(message.bytes) } ?: return
         gadgetbridge.send(message.address, answer)
         scheduleReset()
+    }
+
+    /** Syncs with the watch in [otherWatch] from now on. It gets the lists the next time it writes. */
+    fun useOtherWatch() {
+        settings.watchAddress = mutableOtherWatch.value ?: return
+        mutableOtherWatch.value = null
     }
 
     private suspend fun change(action: suspend () -> Unit) {
@@ -84,6 +105,8 @@ class ChecklistSync(
         action().also { mutableProblem.value = null }
     } catch (error: UnexpectedHistoryException) {
         report(SyncProblem.HISTORY_COLUMNS, error)
+    } catch (error: UnreadableHistoryException) {
+        report(SyncProblem.HISTORY_ENCODING, error)
     } catch (error: IOException) {
         report(SyncProblem.FOLDER_UNAVAILABLE, error)
     } catch (error: SecurityException) {

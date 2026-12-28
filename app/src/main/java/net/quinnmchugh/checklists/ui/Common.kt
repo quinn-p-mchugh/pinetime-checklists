@@ -4,8 +4,10 @@ import android.os.Build
 import android.text.format.DateFormat
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -21,7 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -31,6 +35,8 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import net.quinnmchugh.checklists.R
+import net.quinnmchugh.checklists.core.History
+import net.quinnmchugh.checklists.sync.SyncProblem
 
 /** Uses the phone's colors where Android offers them, and follows its light or dark mode. */
 @Composable
@@ -73,6 +79,27 @@ fun WarningText(text: String, modifier: Modifier = Modifier) {
         )
         Text(text, style = MaterialTheme.typography.bodyMedium)
     }
+}
+
+/**
+ * Tells about a problem that keeps changes from being saved, above everything that scrolls.
+ *
+ * The outer box is always there, because screen readers announce changes inside a live region, not a new one.
+ */
+@Composable
+fun ProblemBanner(problem: SyncProblem?) {
+    Box(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive }) {
+        if (problem != null) {
+            WarningText(problemText(problem), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun problemText(problem: SyncProblem): String = when (problem) {
+    SyncProblem.FOLDER_UNAVAILABLE -> stringResource(R.string.folder_unavailable)
+    SyncProblem.HISTORY_COLUMNS -> stringResource(R.string.history_columns, History.FILE_NAME, History.HEADER)
+    SyncProblem.HISTORY_ENCODING -> stringResource(R.string.history_encoding, History.FILE_NAME)
 }
 
 /** Formats a time of day the way the phone does. */

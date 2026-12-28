@@ -8,8 +8,11 @@ import net.quinnmchugh.checklists.core.History
 import net.quinnmchugh.checklists.core.ItemState
 import net.quinnmchugh.checklists.core.ListState
 import net.quinnmchugh.checklists.core.WatchState
+import net.quinnmchugh.checklists.core.UnreadableHistoryException
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -73,6 +76,14 @@ class DocumentFolderTest {
         folder.changeHistory(History.Change.Replace("one\n"))
         folder.changeHistory(History.Change.Append("two\n"))
         assertEquals("one\ntwo\n", file(History.FILE_NAME).readText())
+    }
+
+    @Test
+    fun `refuses a history that is not UTF-8`() {
+        val bytes = "caf\u00E9".toByteArray(Charsets.ISO_8859_1)
+        file(History.FILE_NAME).writeBytes(bytes)
+        assertThrows(UnreadableHistoryException::class.java) { folder.readHistory() }
+        assertArrayEquals(bytes, file(History.FILE_NAME).readBytes())
     }
 
     @Test

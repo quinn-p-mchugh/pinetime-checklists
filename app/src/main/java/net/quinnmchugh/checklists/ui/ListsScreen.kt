@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,15 +36,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import net.quinnmchugh.checklists.R
-import net.quinnmchugh.checklists.core.History
 import net.quinnmchugh.checklists.core.WatchContent
-import net.quinnmchugh.checklists.sync.SyncProblem
 
 /** Shows all lists, or explains how to get the first one. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListsScreen(
     state: UiState,
+    scroll: LazyListState,
     onChooseFolder: () -> Unit,
     onRefresh: () -> Unit,
     onOpenList: (String) -> Unit,
@@ -56,24 +58,27 @@ fun ListsScreen(
             Welcome(onChooseFolder, Modifier.padding(padding))
             return@Scaffold
         }
-        PullToRefreshBox(
-            isRefreshing = state.folder.isLoading,
-            onRefresh = onRefresh,
-            modifier = Modifier.padding(padding).fillMaxSize(),
-        ) {
-            LazyColumn(
+        Column(Modifier.padding(padding)) {
+            ProblemBanner(state.problem)
+            PullToRefreshBox(
+                isRefreshing = state.folder.isLoading,
+                onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item { WatchCard(state.watch, onOpenWatchSetup) }
-                state.problem?.let { item { WarningText(problemText(it)) } }
-                items(state.unreadableFiles) { WarningText(stringResource(R.string.unreadable_file, "$it.md")) }
-                items(state.lists, key = { it.name }) { ListCard(it, onOpen = { onOpenList(it.name) }) }
-                if (state.lists.isEmpty() && !state.folder.isLoading && state.problem == null) {
-                    item { NoLists(onRefresh) }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    state = scroll,
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item { WatchCard(state.watch, onOpenWatchSetup) }
+                    items(state.unreadableFiles) { WarningText(stringResource(R.string.unreadable_file, "$it.md")) }
+                    items(state.lists, key = { it.name }) { ListCard(it, onOpen = { onOpenList(it.name) }) }
+                    if (state.lists.isEmpty() && !state.folder.isLoading && state.problem == null) {
+                        item { NoLists(onRefresh) }
+                    }
+                    item { FolderRow(state.folder.name, onChooseFolder) }
                 }
-                item { FolderRow(state.folder.name, onChooseFolder) }
             }
         }
     }
@@ -81,7 +86,10 @@ fun ListsScreen(
 
 @Composable
 private fun Welcome(onChooseFolder: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
         Text(
             stringResource(R.string.welcome_title),
             Modifier.semantics { heading() },
@@ -103,6 +111,9 @@ private fun WatchCard(watch: WatchUi, onOpenSetup: () -> Unit) {
             Icon(painterResource(R.drawable.ic_watch), contentDescription = null)
             Column {
                 Text(watchStatus(watch))
+                if (watch.isOtherWaiting) {
+                    WarningText(stringResource(R.string.other_watch))
+                }
                 if (watch.lastContact == null) {
                     Text(
                         stringResource(R.string.set_up_watch),
@@ -182,10 +193,4 @@ private fun FolderRow(name: String?, onChange: () -> Unit) {
         )
         TextButton(onClick = onChange) { Text(stringResource(R.string.change_folder)) }
     }
-}
-
-@Composable
-private fun problemText(problem: SyncProblem): String = when (problem) {
-    SyncProblem.FOLDER_UNAVAILABLE -> stringResource(R.string.folder_unavailable)
-    SyncProblem.HISTORY_COLUMNS -> stringResource(R.string.history_columns, History.FILE_NAME, History.HEADER)
 }

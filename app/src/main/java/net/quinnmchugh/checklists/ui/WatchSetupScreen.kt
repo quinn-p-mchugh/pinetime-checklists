@@ -42,7 +42,7 @@ import net.quinnmchugh.checklists.sync.Gadgetbridge
 
 /** Explains how to connect the watch through Gadgetbridge. */
 @Composable
-fun WatchSetupScreen(watch: WatchUi, gadgetbridge: Intent?, onBack: () -> Unit) {
+fun WatchSetupScreen(watch: WatchUi, gadgetbridge: Intent?, onUseOtherWatch: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     Scaffold(topBar = { BackTopBar(stringResource(R.string.watch), onBack) }) { padding ->
         Column(
@@ -50,6 +50,10 @@ fun WatchSetupScreen(watch: WatchUi, gadgetbridge: Intent?, onBack: () -> Unit) 
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(watchStatus(watch), style = MaterialTheme.typography.titleMedium)
+            if (watch.isOtherWaiting) {
+                WarningText(stringResource(R.string.other_watch_explanation))
+                Button(onClick = onUseOtherWatch) { Text(stringResource(R.string.use_other_watch)) }
+            }
             Text(stringResource(R.string.setup_intro))
             Step(1, R.string.setup_step_firmware)
             Step(2, R.string.setup_step_settings)

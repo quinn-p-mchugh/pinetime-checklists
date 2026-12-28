@@ -26,6 +26,9 @@ data class HistoryEntry(
 /** The history file does not have the columns the app writes. */
 class UnexpectedHistoryException : Exception("The first line of ${History.FILE_NAME} must be ${History.HEADER}")
 
+/** The history file is not UTF-8 text. Writing it back would destroy the characters that cannot be read. */
+class UnreadableHistoryException : Exception("${History.FILE_NAME} is not UTF-8 text")
+
 /** Keeps one CSV row for each item and day. */
 object History {
     const val FILE_NAME = "checklist-history.csv"

@@ -2,8 +2,17 @@ package net.quinnmchugh.checklists.ui
 
 import android.app.Application
 import android.graphics.Bitmap
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
@@ -12,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
@@ -51,7 +61,7 @@ class ScreensTest {
     private fun show(content: @Composable () -> Unit) = compose.setContent { ChecklistTheme(content) }
 
     private fun showLists(state: UiState, onChooseFolder: () -> Unit = {}, onOpenList: (String) -> Unit = {}) =
-        show { ListsScreen(state, onChooseFolder, onRefresh = {}, onOpenList, onOpenWatchSetup = {}) }
+        show { ListsScreen(state, rememberLazyListState(), onChooseFolder, onRefresh = {}, onOpenList, onOpenWatchSetup = {}) }
 
     private fun screenshot(name: String) {
         val folder = System.getenv("SCREENSHOTS") ?: return
@@ -90,7 +100,7 @@ class ScreensTest {
     @Test
     @Config(fontScale = 2f)
     fun `shows a list with large text`() {
-        show { ListScreen(morning, {}, { _, _ -> }, {}) }
+        show { ListScreen(morning, null, {}, { _, _ -> }, {}) }
         screenshot("list-large-text")
         compose.onNodeWithText("Clear every day", substring = true).assertExists()
     }
@@ -106,7 +116,7 @@ class ScreensTest {
     @Test
     fun `checks items and changes daily clearing`() {
         val changes = mutableListOf<Any?>()
-        show { ListScreen(morning, {}, { item, isChecked -> changes += item.id to isChecked }, { changes += it }) }
+        show { ListScreen(morning, null, {}, { item, isChecked -> changes += item.id to isChecked }, { changes += it }) }
         screenshot("list")
         compose.onNodeWithText("Stretch").assertIsOn()
         compose.onNodeWithText("Pack lunch").assertIsOff().performClick()
@@ -117,15 +127,45 @@ class ScreensTest {
     @Test
     fun `sets the time at which a list clears`() {
         var time: LocalTime? = null
-        show { ListScreen(morning, {}, { _, _ -> }, { time = it }) }
+        show { ListScreen(morning, null, {}, { _, _ -> }, { time = it }) }
         compose.onNodeWithText("Clear at", substring = true).performClick()
         compose.onNodeWithText("Set time").performClick()
         assertEquals(LocalTime.of(4, 0), time)
     }
 
     @Test
+    fun `tells in a list that changes are not saved`() {
+        var problem by mutableStateOf<SyncProblem?>(null)
+        show { ListScreen(morning, problem, {}, { _, _ -> }, {}) }
+        compose.onNodeWithText("not saved", substring = true).assertDoesNotExist()
+        problem = SyncProblem.HISTORY_ENCODING
+        screenshot("list-problem")
+        compose.onNodeWithText("not saved", substring = true)
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+    }
+
+    @Test
+    @Config(qualifiers = "+w640dp-h320dp-land", fontScale = 2f)
+    fun `the first button can be reached with large text`() {
+        var isAsked = false
+        showLists(UiState(FolderStatus(isLoading = false)), onChooseFolder = { isAsked = true })
+        compose.onNodeWithText("Choose folder").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(true, isAsked)
+    }
+
+    @Test
+    fun `offers to switch to another watch`() {
+        var isSwitched = false
+        show { WatchSetupScreen(watch.copy(isOtherWaiting = true), null, { isSwitched = true }, {}) }
+        screenshot("other-watch")
+        compose.onNodeWithText("Switch to the other watch").performClick()
+        assertEquals(true, isSwitched)
+    }
+
+    @Test
     fun `explains the watch setup`() {
-        show { WatchSetupScreen(watch, gadgetbridge = null, onBack = {}) }
+        show { WatchSetupScreen(watch, gadgetbridge = null, onUseOtherWatch = {}, onBack = {}) }
         screenshot("watch")
         compose.onNodeWithContentDescription("Copy package").assertExists()
         compose.onNodeWithText("net.quinnmchugh.checklists").assertExists()

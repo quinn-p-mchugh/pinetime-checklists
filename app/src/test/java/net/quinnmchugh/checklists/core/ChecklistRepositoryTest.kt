@@ -90,6 +90,50 @@ class ChecklistRepositoryTest {
     }
 
     @Test
+    fun `ignores a change to a list whose file is gone`() = runTest {
+        folder.edit("Morning", daily("- [ ] Stretch"))
+        repository.refresh()
+        val stretch = id("Morning", "Stretch")
+        folder.remove("Morning")
+        repository.setResetTime("Morning", null)
+        repository.setChecked("Morning", stretch, true)
+        assertTrue(repository.overview.value.lists.isEmpty())
+    }
+
+    @Test
+    fun `a later clear time does not change the history of yesterday`() = runTest {
+        folder.edit("Morning", daily("- [x] Stretch"))
+        repository.refresh()
+        now = LocalDateTime.of(2026, 3, 3, 10, 0)
+        repository.refresh()
+        val monday = listOf("2026-03-02 Stretch TRUE 2026-03-02 08:00:00")
+        assertEquals(monday, folder.historyLines())
+
+        repository.setResetTime("Morning", LocalTime.of(12, 0))
+        now = LocalDateTime.of(2026, 3, 3, 12, 0)
+        repository.refresh()
+        assertEquals(monday, folder.historyLines())
+        repository.setChecked("Morning", id("Morning", "Stretch"), true)
+        now = LocalDateTime.of(2026, 3, 4, 12, 0)
+        repository.refresh()
+        assertEquals(monday + "2026-03-03 Stretch TRUE 2026-03-03 12:00:00", folder.historyLines())
+    }
+
+    @Test
+    fun `turning daily clearing off and on keeps the history of yesterday`() = runTest {
+        folder.edit("Morning", daily("- [x] Stretch"))
+        repository.refresh()
+        now = LocalDateTime.of(2026, 3, 3, 10, 0)
+        repository.refresh()
+        val monday = folder.historyLines()
+        repository.setResetTime("Morning", null)
+        repository.setResetTime("Morning", LocalTime.of(12, 0))
+        now = LocalDateTime.of(2026, 3, 3, 12, 0)
+        repository.refresh()
+        assertEquals(monday, folder.historyLines())
+    }
+
+    @Test
     fun `repeats the work after a failure and gets the same result`() = runTest {
         folder.edit("Morning", daily("- [x] Stretch"))
         repository.refresh()

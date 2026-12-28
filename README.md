@@ -40,6 +40,9 @@ date,list,item,done,completed_at
 
 - A day runs from one reset to the next, so with a reset at 04:00, a check at 01:00 counts for the day before.
 - If the watch was out of reach when the list cleared, its checks correct the rows of that day later.
+- If the watch reports a check more than 14 days late, the history stays as it is.
+- When you change the clear time, days that already ended keep their rows. If you move the time later, the part of the day between the old and the new time is not recorded.
+- Keep the file in UTF-8 if you save it with a spreadsheet program. The app stops and tells you if it is not.
 - You can add columns after these five. Do not rename or move the five.
 
 In Google Sheets, import the file and make a pivot table: `item` as rows, `date` as columns, and `COUNTIF` or a filter on `done`.
@@ -55,7 +58,7 @@ The app shows these steps too, with buttons to copy the values. In Gadgetbridge,
 
 ## Security
 
-Gadgetbridge does not prove to the app that a message comes from it. Another app on the phone could imitate the watch and check or uncheck items. It could not read or change anything else.
+Gadgetbridge does not prove to the app that a message comes from it. The app only listens to the Bluetooth address of your watch, and asks before it switches to another one. An app on the phone that knows that address could still imitate the watch and check or uncheck items, also in the history of the last 14 days. It could not read your lists or change anything else.
 
 ## Build
 

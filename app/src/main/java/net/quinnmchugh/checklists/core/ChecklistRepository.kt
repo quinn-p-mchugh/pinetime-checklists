@@ -26,7 +26,12 @@ interface ChecklistFolder {
 
     fun write(name: String, text: String)
 
-    /** Reads the history, or returns null if there is none yet. */
+    /**
+     * Reads the history, or returns null if there is none yet.
+     *
+     * Raises:
+     *   UnreadableHistoryException: If it is not valid UTF-8 text.
+     */
     fun readHistory(): String?
 
     fun changeHistory(change: History.Change)
@@ -116,7 +121,8 @@ class ChecklistRepository(
     suspend fun setResetTime(list: String, time: LocalTime?) {
         mutex.withLock {
             val current = folder() ?: return@withLock
-            readFiles(current)
+            // The file may have been renamed or deleted since the screen showed it
+            if (readFiles(current).lists.none { it.name == list }) return@withLock
             val text = current.read(list) ?: return@withLock
             current.write(list, ChecklistDocument(text).withResetTime(time).source)
             readFiles(current)

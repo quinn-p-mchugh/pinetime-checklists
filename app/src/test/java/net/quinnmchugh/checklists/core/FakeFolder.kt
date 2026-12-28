@@ -17,6 +17,10 @@ class FakeFolder(private val clock: () -> LocalDateTime) : ChecklistFolder {
         stored[name] = StoredFile(text, clock())
     }
 
+    fun remove(name: String) {
+        stored -= name
+    }
+
     fun text(name: String): String = stored.getValue(name).text
 
     override fun files() = stored.map { (name, file) -> ChecklistFile(name, file.modifiedAt) }

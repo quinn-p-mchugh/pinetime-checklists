@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +39,8 @@ class MainActivity : ComponentActivity() {
 private fun ChecklistScreens(viewModel: ChecklistViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var openList by rememberSaveable { mutableStateOf<String?>(null) }
+    // Kept here, so that going back from a list returns to the same place
+    val listsScroll = rememberLazyListState()
     var isWatchSetupOpen by rememberSaveable { mutableStateOf(false) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         uri?.let(viewModel::chooseFolder)
@@ -52,16 +55,19 @@ private fun ChecklistScreens(viewModel: ChecklistViewModel) {
         isWatchSetupOpen -> WatchSetupScreen(
             watch = state.watch,
             gadgetbridge = viewModel.gadgetbridgeIntent(),
+            onUseOtherWatch = viewModel::useOtherWatch,
             onBack = { isWatchSetupOpen = false },
         )
         list != null -> ListScreen(
             list = list,
+            problem = state.problem,
             onBack = { openList = null },
             onCheckedChange = viewModel::setChecked,
             onResetTimeChange = { viewModel.setResetTime(list.name, it) },
         )
         else -> ListsScreen(
             state = state,
+            scroll = listsScroll,
             onChooseFolder = { folderPicker.launch(null) },
             onRefresh = viewModel::refresh,
             onOpenList = { openList = it },

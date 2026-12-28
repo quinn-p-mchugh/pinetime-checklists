@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalTime
 import net.quinnmchugh.checklists.R
 import net.quinnmchugh.checklists.core.History
+import net.quinnmchugh.checklists.sync.SyncProblem
 
 /** Early morning, so that a late evening still counts for the day before. */
 private val DEFAULT_RESET_TIME = LocalTime.of(4, 0)
@@ -46,21 +47,25 @@ private val DEFAULT_RESET_TIME = LocalTime.of(4, 0)
 @Composable
 fun ListScreen(
     list: ListUi,
+    problem: SyncProblem?,
     onBack: () -> Unit,
     onCheckedChange: (ItemKey, Boolean) -> Unit,
     onResetTimeChange: (LocalTime?) -> Unit,
 ) {
     Scaffold(topBar = { BackTopBar(list.name, onBack) }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(vertical = 8.dp)) {
-            items(list.items, key = { it.key.id.toInt() }) { item ->
-                ItemRow(item, onCheckedChange = { onCheckedChange(item.key, it) })
-            }
-            item {
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                ResetSettings(list.resetTime, onResetTimeChange)
-                if (list.hasWarning) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ListWarnings(list)
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            ProblemBanner(problem)
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+                items(list.items, key = { it.key.id.toInt() }) { item ->
+                    ItemRow(item, onCheckedChange = { onCheckedChange(item.key, it) })
+                }
+                item {
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    ResetSettings(list.resetTime, onResetTimeChange)
+                    if (list.hasWarning) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ListWarnings(list)
+                        }
                     }
                 }
             }

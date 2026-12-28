@@ -43,6 +43,7 @@ object ListMerger {
             resetMinute = document.resetTime?.let { it.toSecondOfDay() / 60 },
             seenAt = now.toLocalSeconds(),
             items = mergeItems(name, document.items, previous, changeTime),
+            frozenDay = previous?.let { frozenDay(it, document.resetTime) },
         )
         val reset = current.resetTime
         if (previous?.resetTime == null || reset == null) return MergeResult(current, emptyList())
@@ -52,6 +53,14 @@ object ListMerger {
         if (lastDay >= today) return MergeResult(current, emptyList())
         val isEditedToday = modifiedAt != null && modifiedAt >= today.atTime(reset)
         return endDay(current, previous, isEditedToday, reset, lastDay, today)
+    }
+
+    /** Freezes the days that ended under the old clear time if the time has changed. */
+    private fun frozenDay(previous: ListState, reset: LocalTime?): Long? {
+        val oldReset = previous.resetTime
+        if (oldReset == null || oldReset == reset) return previous.frozenDay
+        val lastEndedDay = ResetSchedule.dayOf(oldReset, localTimeOf(previous.seenAt)).toEpochDay() - 1
+        return maxOf(lastEndedDay, previous.frozenDay ?: lastEndedDay)
     }
 
     /** Keeps the change times of items that did not change. */
@@ -88,8 +97,9 @@ object ListMerger {
         today: LocalDate,
     ): MergeResult {
         val finished = if (isEditedToday) previous else current
-        val history = historyOf(finished, lastDay) +
-            missedDays(lastDay, today).flatMap { day -> historyOf(finished.unchecked(), day) }
+        val history = (historyOf(finished, lastDay) +
+            missedDays(lastDay, today).flatMap { day -> historyOf(finished.unchecked(), day) })
+            .filterNot { current.isFrozen(it.date) }
 
         val known = previous.itemsById()
         val clearedAt = today.atTime(reset).toLocalSeconds()

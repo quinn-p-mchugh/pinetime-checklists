@@ -1,5 +1,6 @@
 package net.quinnmchugh.checklists.core
 
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneOffset
@@ -22,11 +23,22 @@ data class ItemState(val text: String, val isChecked: Boolean, val changedAt: Lo
  * @property resetMinute Minutes after midnight at which the list clears every day, or null if it never clears.
  * @property seenAt When the app last read the file, in local seconds since 1970.
  * @property items All items of the file, including those that do not fit on the watch.
+ * @property frozenDay The last day whose history must not change any more, in days since 1970, or null if there is none.
+ *   Days before a change of the clear time are frozen, because the new time would assign checks to the wrong one.
  */
 @Serializable
-data class ListState(val name: String, val resetMinute: Int? = null, val seenAt: Long, val items: List<ItemState>) {
+data class ListState(
+    val name: String,
+    val resetMinute: Int? = null,
+    val seenAt: Long,
+    val items: List<ItemState>,
+    val frozenDay: Long? = null,
+) {
     /** The time of day at which the list clears, or null if it never clears. */
     val resetTime: LocalTime? get() = resetMinute?.let { LocalTime.ofSecondOfDay(it * 60L) }
+
+    /** Whether the history of a day must stay as it is. */
+    fun isFrozen(day: LocalDate): Boolean = frozenDay != null && day.toEpochDay() <= frozenDay
 
     /** The ID of each item, in the order of [items]. */
     fun itemIds(): List<UInt> = ItemId.forItems(name, items.map { it.text })

@@ -33,7 +33,8 @@
 
         <!--
             Declared here so that Android starts it even when the app is closed. Gadgetbridge holds no permission
-            that could be required here, so any app can send this. The worst it can do is check or uncheck items.
+            that could be required here, so any app can send this. An app that knows the address of the watch could
+            check or uncheck items, also in the history of the last 14 days.
         -->
         <receiver
             android:name=".sync.WatchReceiver"

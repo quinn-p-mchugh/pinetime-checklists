@@ -14,6 +14,7 @@ import java.time.ZoneId
 import net.quinnmchugh.checklists.core.ChecklistFile
 import net.quinnmchugh.checklists.core.ChecklistFolder
 import net.quinnmchugh.checklists.core.History
+import net.quinnmchugh.checklists.core.UnreadableHistoryException
 
 /** A folder that the person chose with Android's file picker. */
 class DocumentFolder(private val resolver: ContentResolver, private val treeUri: Uri) : ChecklistFolder {
@@ -40,7 +41,8 @@ class DocumentFolder(private val resolver: ContentResolver, private val treeUri:
 
     override fun write(name: String, text: String) = overwrite(markdownFiles.getValue(name).uri, text)
 
-    override fun readHistory(): String? = historyUri()?.let { readBytes(it).decodeToString() }
+    override fun readHistory(): String? =
+        historyUri()?.let { decode(readBytes(it)) ?: throw UnreadableHistoryException() }
 
     override fun changeHistory(change: History.Change) {
         val uri = historyUri() ?: createHistory()
