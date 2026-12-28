@@ -110,6 +110,7 @@
     <!-- Editing -->
     <string name="add">Add</string>
     <string name="add_item">Add item</string>
+    <string name="add_item_to">Add item to %1$s</string>
     <string name="item">Item</string>
     <string name="empty_item">empty item</string>
     <string name="item_cut">The watch shows this only up to character %1$d</string>
@@ -170,6 +171,7 @@
     </plurals>
 
     <!-- Watch setup -->
+    <string name="setup_steps">Setup steps</string>
     <string name="setup_intro">Gadgetbridge carries messages between this app and your watch. Set it up once:</string>
     <string name="setup_step_firmware">Install the InfiniTime firmware that includes Checklists.</string>
     <string name="setup_step_settings">In Gadgetbridge, open your watch\'s settings, then <b>Developer settings</b>, then <b>BLE Intent API</b>.</string>

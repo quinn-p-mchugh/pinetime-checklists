@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
@@ -61,6 +62,7 @@ import kotlinx.serialization.Serializable
 import net.quinnmchugh.checklists.R
 import net.quinnmchugh.checklists.core.DocumentSection
 import net.quinnmchugh.checklists.core.DraftItem
+import net.quinnmchugh.checklists.core.InlineMarkdown
 import net.quinnmchugh.checklists.core.ListDraft
 import net.quinnmchugh.checklists.core.WatchContent
 import net.quinnmchugh.checklists.core.WatchText
@@ -99,6 +101,8 @@ private sealed interface EditorRow {
 
 private const val SECTION_KEY = "section "
 
+private val ListDraft.hasHeadings: Boolean get() = sections.any { it.heading != null }
+
 /**
  * Lists the lines of the editor. Sections without items are there too, so that items can be moved into them.
  *
@@ -108,9 +112,8 @@ private const val SECTION_KEY = "section "
  */
 private fun rowsOf(draft: ListDraft, hidden: Set<Int> = emptySet()): List<EditorRow> {
     val items = draft.items.filter { it.key !in hidden }.groupBy { it.section }
-    val hasHeadings = draft.sections.any { it.heading != null }
     return draft.sections.flatMap { section ->
-        listOfNotNull(EditorRow.Section(section).takeIf { hasHeadings }) +
+        listOfNotNull(EditorRow.Section(section).takeIf { draft.hasHeadings }) +
             items[section.number].orEmpty().map { EditorRow.Item(it) }
     }
 }
@@ -178,7 +181,9 @@ fun EditItemsScreen(
                 ReorderableItem(reorder, key = row.key) { isDragging ->
                     val item = when (row) {
                         is EditorRow.Section -> {
-                            SectionHeading(sectionName(LocalResources.current, row.section.heading))
+                            EditSectionHeading(sectionName(LocalResources.current, row.section.heading)) {
+                                change(draft.withNewItemIn(row.section.number), null)
+                            }
                             return@ReorderableItem
                         }
                         is EditorRow.Item -> row.item
@@ -210,10 +215,13 @@ fun EditItemsScreen(
                     }
                 }
             }
-            item {
-                TextButton(onClick = { change(draft.withNewItem(), null) }, Modifier.padding(horizontal = 4.dp)) {
-                    Icon(painterResource(R.drawable.ic_add), contentDescription = null)
-                    Text(stringResource(R.string.add_item), Modifier.padding(start = 8.dp))
+            // With headings, a button at the end would look as if it belonged to the last section
+            if (!draft.hasHeadings) {
+                item {
+                    TextButton(onClick = { change(draft.withNewItem(), null) }, Modifier.padding(horizontal = 4.dp)) {
+                        Icon(painterResource(R.drawable.ic_add), contentDescription = null)
+                        Text(stringResource(R.string.add_item), Modifier.padding(start = 8.dp))
+                    }
                 }
             }
         }
@@ -221,7 +229,7 @@ fun EditItemsScreen(
 
     draft.items.firstOrNull { it.key == movingKey }?.let { item ->
         SectionDialog(
-            name = item.text.ifBlank { stringResource(R.string.empty_item) },
+            name = InlineMarkdown(item.text).plain.ifBlank { stringResource(R.string.empty_item) },
             sections = draft.otherSections(item.key),
             onCancel = { movingKey = null },
         ) {
@@ -233,7 +241,7 @@ fun EditItemsScreen(
         val count = draft.emptiedItems.size
         DeleteDialog(
             title = pluralStringResource(R.plurals.delete_emptied_title, count, count),
-            text = draft.emptiedItems.joinToString("\n") { draft.originalText(it) },
+            text = draft.emptiedItems.joinToString("\n") { InlineMarkdown(draft.originalText(it)).plain },
             onCancel = { isAskingAboutEmptied = false },
         ) {
             isAskingAboutEmptied = false
@@ -267,7 +275,8 @@ private fun OfferUndo(
         val earlier = beforeDeletion ?: return@LaunchedEffect
         onEnd()
         val deleted = earlier.items.first { it.key !in keys }
-        val message = resources.getString(R.string.deleted_name, deleted.text.ifBlank { earlier.originalText(deleted) })
+        val name = InlineMarkdown(deleted.text.ifBlank { earlier.originalText(deleted) }).plain
+        val message = resources.getString(R.string.deleted_name, name)
         val result = snackbar.showSnackbar(message, undo, duration = SnackbarDuration.Long)
         if (result == SnackbarResult.ActionPerformed) onUndo(earlier)
     }
@@ -303,6 +312,18 @@ private fun movesOf(
     return steps + listOfNotNull((R.string.move_to_section to onChooseSection).takeIf { draft.otherSections(key).isNotEmpty() })
 }
 
+/** The title of a section with a button that adds an item to it. */
+@Composable
+private fun EditSectionHeading(name: String, onAdd: () -> Unit) {
+    Row(verticalAlignment = Alignment.Bottom) {
+        // Its own padding is larger above, so this puts the text on one line with the icon
+        SectionHeading(name, Modifier.weight(1f).padding(bottom = 10.dp))
+        IconButton(onClick = onAdd) {
+            Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.add_item_to, name))
+        }
+    }
+}
+
 @Composable
 private fun EditRow(
     item: DraftItem,
@@ -323,7 +344,7 @@ private fun EditRow(
             onFocused()
         }
     }
-    val name = item.text.ifBlank { stringResource(R.string.empty_item) }
+    val name = InlineMarkdown(item.text).plain.ifBlank { stringResource(R.string.empty_item) }
     val isCut = WatchText.convert(item.text, Int.MAX_VALUE).length > WatchContent.MAX_TEXT_LENGTH
     Row(
         Modifier.fillMaxWidth().padding(start = indentOf(item.depth)),
@@ -383,16 +404,22 @@ fun EditTextScreen(
             report()
             onSave()
         },
+        actions = { UndoButtons(field) },
     ) {
-        TextField(
-            state = field,
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
-            label = { Text(stringResource(R.string.markdown_text)) },
-            inputTransformation = ContinueLists,
-            colors = plainFieldColors(),
-        )
-        MarkdownToolbar(field)
+        // This includes the toolbar, so that it stays when someone reaches its buttons with the Tab key
+        var isEditing by remember { mutableStateOf(false) }
+        Column(Modifier.weight(1f).onFocusChanged { isEditing = it.hasFocus }) {
+            TextField(
+                state = field,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
+                label = { Text(stringResource(R.string.markdown_text)) },
+                inputTransformation = ContinueLists,
+                colors = plainFieldColors(),
+            )
+            // Without a cursor, nobody could tell which line a button changes
+            if (isEditing) MarkdownToolbar(field)
+        }
     }
 }
 
@@ -413,6 +440,7 @@ fun plainFieldColors() = TextFieldDefaults.colors(
  *   snackbar: Shows short messages.
  *   onDiscard: Leaves without saving, after the person has confirmed it.
  *   onDone: Saves and leaves.
+ *   actions: More buttons for the top bar.
  *   content: The editor.
  */
 @Composable
@@ -423,6 +451,7 @@ private fun EditorScaffold(
     snackbar: SnackbarHostState,
     onDiscard: () -> Unit,
     onDone: () -> Unit,
+    actions: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var isAskingToDiscard by rememberSaveable { mutableStateOf(false) }
@@ -430,6 +459,7 @@ private fun EditorScaffold(
     Scaffold(
         topBar = {
             BackTopBar(title, onDone) {
+                actions()
                 TextButton(onClick = onDone) { Text(stringResource(R.string.done)) }
                 if (hasChanges) OverflowMenu(listOf(R.string.discard_changes to { isAskingToDiscard = true }))
             }

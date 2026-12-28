@@ -149,6 +149,8 @@ class ItemEditorTest {
         assertEquals(day.replace("## Morning", "- [ ] new\n\n## Morning"), added(day))
         assertEquals("- [ ] a\n- [ ] new\n\n## B\n- [ ] b", added("- [ ] a\n\n## B\n- [ ] b"))
         assertEquals("Intro\n- [ ] new\n\n## B\n- [ ] b", added("Intro\n\n## B\n- [ ] b"))
+        val (draft, key) = ListDraft.of("List", "- [ ] a\n\n## B\n- [ ] b\n\n## C").withNewItemIn(1)
+        assertEquals("- [ ] a\n\n## B\n- [ ] b\n- [ ] new\n\n## C", saved(draft.withText(key, "new").first))
         // The title of the file is not a section
         assertEquals("# Title\n- [ ] new\n\n## B\n- [ ] b", added("# Title\n\n## B\n- [ ] b"))
         assertEquals("# Title\n- [ ] a\n- [ ] new", added("# Title\n- [ ] a"))
@@ -182,7 +184,7 @@ class ItemEditorTest {
             repeat(random.nextInt(6)) {
                 val key = draft.items.randomOrNull(random)?.key
                 draft = when (random.nextInt(4)) {
-                    0 -> (if (key == null) draft.withNewItem() else draft.withNewItem(key)).let { (added, new) -> added.withText(new, "new $new").first }
+                    0 -> (if (key == null || random.nextBoolean()) draft.withNewItemIn(draft.sections.random(random).number) else draft.withNewItem(key)).let { (added, new) -> added.withText(new, "new $new").first }
                     1 -> when {
                         key == null -> draft
                         random.nextInt(3) == 0 -> draft.movedTo(key, draft.sections.random(random).number)

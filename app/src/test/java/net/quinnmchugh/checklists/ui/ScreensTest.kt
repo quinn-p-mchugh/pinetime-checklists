@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -349,12 +350,21 @@ class ScreensTest {
         var saved: String? = null
         show { EditTextScreen(draft, SaveStatus(), onChange = { draft = it }) { saved = draft.text } }
         val field = compose.onNode(hasSetTextAction())
-        fun tap(tool: String) = compose.onNodeWithContentDescription(tool).performScrollTo().performClick()
+        fun tap(tool: String) = compose.onNodeWithContentDescription(tool).performClick()
+        // Without a cursor, a button would change a line that nobody chose
+        compose.onNodeWithContentDescription("Bold").assertDoesNotExist()
+        field.performClick()
         compose.onNodeWithContentDescription("Undo").assertIsNotEnabled()
         field.performTextInputSelection(TextRange(source.indexOf(" ^a1")))
         screenshot("edit-text")
+        compose.onNodeWithContentDescription("Checkbox").assertIsOn()
+        compose.onNodeWithContentDescription("Checkbox").assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+        compose.onNodeWithContentDescription("Heading").assertIsOff()
+        compose.onNodeWithContentDescription("Bold").assertIsOff()
         tap("Bold")
         compose.waitForIdle()
+        compose.onNodeWithContentDescription("Bold").assertIsOn()
+        screenshot("edit-text-bold")
         assertEquals("## Morning\n- [ ] **Water** ^a1", draft.text)
         field.performTextInput("\n")
         field.performTextInput("Run")
@@ -381,6 +391,7 @@ class ScreensTest {
     fun `the toolbar fits large text and the dark`() {
         val source = "## Morning\n- [ ] Water the plants on the balcony and in the kitchen\n- [ ] Run"
         show { EditTextScreen(TextDraft("Dailies", source, source), SaveStatus(), {}) {} }
+        compose.onNode(hasSetTextAction()).performClick()
         screenshot("edit-text-large-dark")
         compose.onNodeWithContentDescription("Italic").performScrollTo().assertIsEnabled()
     }
@@ -406,9 +417,16 @@ class ScreensTest {
         compose.onNode(hasText("Evening") and hasClickAction()).performClick()
         compose.waitForIdle()
         assertEquals(listOf("Water Day", "Anki Evening", "Run Evening"), sections())
-        compose.onNodeWithText("Add item").performClick()
+        compose.onNodeWithText("Add item").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Add item to Day").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("Water Day", " Day", "Anki Evening", "Run Evening"), sections())
+        compose.onNode(isFocused()).performTextInput("**Read**")
+        compose.onNodeWithContentDescription("Add item to Uncategorized").performClick()
         compose.waitForIdle()
         assertEquals(" null", sections().first())
+        compose.onNodeWithContentDescription("Delete Read").performClick()
+        compose.onNodeWithText("Deleted: Read").assertExists()
     }
 
     @Test
@@ -507,8 +525,17 @@ class ScreensTest {
     @Test
     fun `explains the watch setup`() {
         show { WatchSetupScreen(watch, gadgetbridge = null, onUseOtherWatch = {}, onBack = {}) }
+        screenshot("watch-synced")
+        compose.onNodeWithContentDescription("Copy package").assertDoesNotExist()
+        compose.onNodeWithText("Setup steps").performClick()
         screenshot("watch")
         compose.onNodeWithContentDescription("Copy package").assertExists()
         compose.onNodeWithText("net.quinnmchugh.checklists").assertExists()
+    }
+
+    @Test
+    fun `shows the setup steps until the watch has synced`() {
+        show { WatchSetupScreen(WatchUi(), gadgetbridge = null, onUseOtherWatch = {}, onBack = {}) }
+        compose.onNodeWithContentDescription("Copy package").assertExists()
     }
 }

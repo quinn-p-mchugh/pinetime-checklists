@@ -39,10 +39,23 @@ data class MarkdownSource(val text: String, val start: Int, val end: Int) {
     /** The selected lines below the front matter. */
     private val selected: IntRange = findSelected()
 
+    /** Whether all selected lines have a checkbox, so that [withCheckbox] removes them. */
+    val hasCheckbox: Boolean get() = targets().let { lines -> lines.isNotEmpty() && lines.all { it.hasCheckbox } }
+
+    /** Whether all selected lines are headings, so that [withHeading] removes the "#". */
+    val isHeading: Boolean get() = targets().let { lines -> lines.isNotEmpty() && lines.all { it.heading != null } }
+
+    /** Whether the selected text or the word at the cursor is bold or italic, so that [withStyle] removes that. */
+    fun hasStyle(width: Int): Boolean {
+        if (start == end && withoutEmptyMarks(width) != null) return true
+        val parts = selected.mapNotNull { partOf(lines[it], width) }
+        return parts.isNotEmpty() && parts.all { it.styledSpan != null }
+    }
+
     /** Turns lines into items with a checkbox. If all of them are, it removes bullets and checkboxes. */
     fun withCheckbox(): MarkdownSource? {
         val targets = targets()
-        val isRemoving = targets.isNotEmpty() && targets.all { it.hasCheckbox }
+        val isRemoving = hasCheckbox
         return replaced(
             targets.filter { isRemoving || !it.hasCheckbox }.map { line ->
                 val item = line.item
@@ -61,7 +74,7 @@ data class MarkdownSource(val text: String, val start: Int, val end: Int) {
     /** Turns lines into headings. If all of them are, it removes the "#". */
     fun withHeading(): MarkdownSource? {
         val targets = targets()
-        val isRemoving = targets.isNotEmpty() && targets.all { it.heading != null }
+        val isRemoving = isHeading
         return replaced(
             targets.filter { isRemoving || it.heading == null }.flatMap { line ->
                 val prefix = line.heading ?: line.item

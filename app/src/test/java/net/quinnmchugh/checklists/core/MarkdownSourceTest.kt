@@ -135,6 +135,17 @@ class MarkdownSourceTest {
     }
 
     @Test
+    fun `tells what the text at the cursor already has`() {
+        assertTrue(source("- [ ] a|").hasCheckbox)
+        assertTrue(!source("|- [ ] a\nb|").hasCheckbox)
+        assertTrue(source("## a|").isHeading)
+        assertTrue(source("**a| b**").hasStyle(InlineMarkdown.BOLD))
+        assertTrue(source("**|**").hasStyle(InlineMarkdown.BOLD))
+        assertTrue(!source("**a| b**").hasStyle(InlineMarkdown.ITALIC))
+        assertTrue(!source("|").hasStyle(InlineMarkdown.BOLD))
+    }
+
+    @Test
     fun `random tools lose no text`() {
         val random = Random(3)
         val words = listOf("Water", "it", "**Run**", "*fast*", "now", "a_b_c", "2 * 3", "_x_")

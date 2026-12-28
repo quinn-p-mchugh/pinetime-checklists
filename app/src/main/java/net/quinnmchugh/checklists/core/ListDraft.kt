@@ -82,8 +82,10 @@ data class ListDraft(val list: String, val source: String, val items: List<Draft
      * Returns:
      *   The new draft and the new item.
      */
-    fun withNewItem(): Pair<ListDraft, Int> {
-        val section = document.homeSection
+    fun withNewItem(): Pair<ListDraft, Int> = withNewItemIn(document.homeSection)
+
+    /** Adds an empty item at the end of a section. It is not nested. Returns the new draft and the new item. */
+    fun withNewItemIn(section: Int): Pair<ListDraft, Int> {
         val item = DraftItem(nextKey, index = null, "", lastGroupOf(section) ?: emptyGroup(section), depth = 0, section)
         return with(endOf(section), item)
     }
