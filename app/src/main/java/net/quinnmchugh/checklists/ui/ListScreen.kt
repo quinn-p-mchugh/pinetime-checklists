@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import net.quinnmchugh.checklists.R
 import net.quinnmchugh.checklists.core.History
+import net.quinnmchugh.checklists.core.InlineMarkdown
 import net.quinnmchugh.checklists.sync.SyncProblem
 
 /**
@@ -128,7 +129,7 @@ fun ListScreen(list: ListUi, fileNames: List<String>, problem: SyncProblem?, act
         // The item disappears, so a slip of the finger would be hard to correct
         snackbar.currentSnackbarData?.dismiss()
         scope.launch {
-            val result = snackbar.showSnackbar(resources.getString(R.string.checked_name, item.text), undo)
+            val result = snackbar.showSnackbar(resources.getString(R.string.checked_name, InlineMarkdown(item.text).plain), undo)
             if (result == SnackbarResult.ActionPerformed) actions.onCheckedChange(item.key, false)
         }
     }
@@ -283,6 +284,6 @@ private fun ItemRow(item: ItemUi, onCheckedChange: (Boolean) -> Unit) {
         Checkbox(item.isChecked, onCheckedChange = null)
         // Checked items step back, so that the others stand out
         val color = if (item.isChecked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-        Text(item.text, color = color, style = MaterialTheme.typography.bodyLarge)
+        Text(remember(item.text) { styledText(item.text) }, color = color, style = MaterialTheme.typography.bodyLarge)
     }
 }

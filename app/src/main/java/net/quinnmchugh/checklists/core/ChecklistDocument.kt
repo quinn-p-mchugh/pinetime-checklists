@@ -294,7 +294,9 @@ class ChecklistDocument(val source: String) {
         private const val BYTE_ORDER_MARK = "\uFEFF"
         private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm")
         private val ITEM = Regex("""\s*(?:[-*+]|\d{1,9}[.)])\s+\[([ xX])]\s+(.*)""")
-        private val MARKER = Regex("""(?<=\S)\s+\^([A-Za-z0-9-]+)$""")
+
+        /** The ID at the end of an item, with the space before it. */
+        internal val MARKER = Regex("""(?<=\S)\s+\^([A-Za-z0-9-]+)$""")
         private val FENCE = Regex("""^\s*(`{3,}|~{3,})""")
         private val HEADING = Regex("""\s{0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*""")
         private val LIST_ENTRY = Regex("""\s*-\s+.*""")

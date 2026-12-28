@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -32,7 +33,11 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -255,7 +260,7 @@ class ScreensTest {
             ListUi(
                 "A weekend trip to the lake with everyone from the climbing group",
                 listOf(
-                    item(0, "Tent", true),
+                    item(0, "**Tent** for *four*", true),
                     item(1, "Pegs", false, depth = 1),
                     item(2, "Poles", true, depth = 1),
                     item(3, "Tofu", true, heading = "Food"),
@@ -278,7 +283,7 @@ class ScreensTest {
         compose.waitForIdle()
         screenshot("list-hidden")
         // Tent stays, because Pegs is still open. Food has nothing left.
-        listOf("Tent", "Pegs", "Papers", "Tickets").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Tent for four", "Pegs", "Papers", "Tickets").forEach { compose.onNodeWithText(it).assertExists() }
         listOf("Poles", "Food", "Tofu", "Map").forEach { compose.onNodeWithText(it).assertDoesNotExist() }
         compose.onNodeWithText("3 checked items are hidden").assertExists()
         compose.onNodeWithText("Pegs").performClick()
@@ -326,6 +331,58 @@ class ScreensTest {
         assertEquals(false, isDiscarded)
         compose.onNodeWithText("Discard").performClick()
         assertEquals(true, isDiscarded)
+    }
+
+    @Test
+    fun `styles only the marked parts`() {
+        val styled = styledText("🪴 **Water** the *🌵 cactus*")
+        assertEquals("🪴 Water the 🌵 cactus", styled.text)
+        assertEquals(listOf("Water", "🌵 cactus"), styled.spanStyles.map { styled.text.substring(it.start, it.end) })
+        assertEquals(FontWeight.Bold, styled.spanStyles.first().item.fontWeight)
+        assertEquals(FontStyle.Italic, styled.spanStyles.last().item.fontStyle)
+    }
+
+    @Test
+    fun `the toolbar writes markdown`() {
+        val source = "## Morning\n- [ ] Water ^a1"
+        var draft by mutableStateOf(TextDraft("Dailies", source, source))
+        var saved: String? = null
+        show { EditTextScreen(draft, SaveStatus(), onChange = { draft = it }) { saved = draft.text } }
+        val field = compose.onNode(hasSetTextAction())
+        fun tap(tool: String) = compose.onNodeWithContentDescription(tool).performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Undo").assertIsNotEnabled()
+        field.performTextInputSelection(TextRange(source.indexOf(" ^a1")))
+        screenshot("edit-text")
+        tap("Bold")
+        compose.waitForIdle()
+        assertEquals("## Morning\n- [ ] **Water** ^a1", draft.text)
+        field.performTextInput("\n")
+        field.performTextInput("Run")
+        compose.waitForIdle()
+        assertEquals("## Morning\n- [ ] **Water** ^a1\n- [ ] Run", draft.text)
+        tap("Indent")
+        compose.waitForIdle()
+        assertEquals("## Morning\n- [ ] **Water** ^a1\n  - [ ] Run", draft.text)
+        tap("Undo")
+        tap("Undo")
+        tap("Undo")
+        tap("Undo")
+        compose.waitForIdle()
+        assertEquals(source, draft.text)
+        tap("Redo")
+        compose.waitForIdle()
+        assertEquals("## Morning\n- [ ] **Water** ^a1", draft.text)
+        compose.onNodeWithText("Done").performClick()
+        assertEquals("## Morning\n- [ ] **Water** ^a1", saved)
+    }
+
+    @Test
+    @Config(qualifiers = "+night", fontScale = 2f)
+    fun `the toolbar fits large text and the dark`() {
+        val source = "## Morning\n- [ ] Water the plants on the balcony and in the kitchen\n- [ ] Run"
+        show { EditTextScreen(TextDraft("Dailies", source, source), SaveStatus(), {}) {} }
+        screenshot("edit-text-large-dark")
+        compose.onNodeWithContentDescription("Italic").performScrollTo().assertIsEnabled()
     }
 
     @Test

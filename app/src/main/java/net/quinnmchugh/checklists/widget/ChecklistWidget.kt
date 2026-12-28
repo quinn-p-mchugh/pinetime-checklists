@@ -33,12 +33,13 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import net.quinnmchugh.checklists.ChecklistApp
 import net.quinnmchugh.checklists.R
+import net.quinnmchugh.checklists.core.InlineMarkdown
 import net.quinnmchugh.checklists.ui.ItemUi
 import net.quinnmchugh.checklists.ui.ListRow
-import net.quinnmchugh.checklists.ui.sectionName
 import net.quinnmchugh.checklists.ui.ListUi
 import net.quinnmchugh.checklists.ui.MainActivity
 import net.quinnmchugh.checklists.ui.indentOf
+import net.quinnmchugh.checklists.ui.sectionName
 
 /** Shows one list on the home screen, where its items can be checked. */
 class ChecklistWidget : GlanceAppWidget() {
@@ -153,7 +154,8 @@ private fun Item(item: ItemUi) {
         onCheckedChange = actionRunCallback<CheckAction>(parameters),
         // Tall enough to tap without hitting the next one
         modifier = GlanceModifier.fillMaxWidth().padding(start = indentOf(item.depth), top = 12.dp, bottom = 12.dp),
-        text = item.text,
+        // Widgets cannot style a part of a text
+        text = InlineMarkdown(item.text).plain,
         style = TextStyle(color, 16.sp),
         maxLines = 3,
     )

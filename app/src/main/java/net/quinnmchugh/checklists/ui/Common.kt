@@ -43,6 +43,11 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -57,6 +62,7 @@ import java.time.temporal.WeekFields
 import java.util.Locale
 import net.quinnmchugh.checklists.R
 import net.quinnmchugh.checklists.core.History
+import net.quinnmchugh.checklists.core.InlineMarkdown
 import net.quinnmchugh.checklists.core.ResetSchedule
 import net.quinnmchugh.checklists.sync.SyncProblem
 
@@ -134,7 +140,22 @@ fun OverflowMenu(entries: List<Pair<Int, () -> Unit>>) {
 fun sectionName(resources: Resources, heading: String?): String = when {
     heading == null -> resources.getString(R.string.uncategorized)
     heading.isEmpty() -> resources.getString(R.string.section_without_name)
-    else -> heading
+    else -> InlineMarkdown(heading).plain
+}
+
+/** Returns a text from a list with its bold and italic parts, without the "*" and "_" around them. */
+fun styledText(text: String): AnnotatedString {
+    val markdown = InlineMarkdown(text)
+    return buildAnnotatedString {
+        append(markdown.plain)
+        // Where a character is once the marks in front of it are gone
+        fun shown(index: Int) = index - (0 until index).count(markdown::isMark)
+        markdown.spans.forEach {
+            val isBold = it.width == InlineMarkdown.BOLD
+            val style = if (isBold) SpanStyle(fontWeight = FontWeight.Bold) else SpanStyle(fontStyle = FontStyle.Italic)
+            addStyle(style, shown(it.start), shown(it.end))
+        }
+    }
 }
 
 /** The title of a section inside a list. */

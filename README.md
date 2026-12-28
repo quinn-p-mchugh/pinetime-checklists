@@ -39,7 +39,8 @@ The watch holds 40 lists, 100 items per list, 1,400 items in all, and 100 charac
 - In a list with headings, new items go to **Uncategorized**, which is the part of the file above the first heading. If the file starts with a title, a single `#` heading, it is the part below the title.
 - The menu of a list has **Uncheck all**, **Hide checked items**, **History**, **List settings**, **Rename**, **Edit as text**, and **Delete list**. The app asks before it deletes a list, because that cannot be undone.
 - **Hide checked items** is a choice for each list, on the phone and in widgets. The watch still shows all items.
-- **Edit as text** shows the whole file. Use it to add headings, notes, and nested items.
+- **Edit as text** shows the whole file. Use it to add headings, notes, and nested items. The toolbar has undo, redo, checkbox, heading, outdent, indent, move line up, move line down, bold, and italic. Hold an icon to see its name. A second tap on checkbox, heading, bold, or italic removes it again. Enter after an item starts the next one, and Enter on an empty item ends the list.
+- Lists show `**bold**` and `*italic*` text as bold and italic. The watch and widgets show it as plain text.
 - If another app changes a file while you edit it, the app asks which version to keep.
 - The lines at the top right of the overview open the **List order**: A to Z, or your own order. The watch uses the same order.
 - In **List settings** you can choose when the list clears.

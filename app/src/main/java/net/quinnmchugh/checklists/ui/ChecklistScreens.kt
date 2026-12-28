@@ -174,9 +174,21 @@ private fun ItemsEditor(viewModel: ChecklistViewModel, state: MutableState<ListD
 @Composable
 private fun TextEditor(viewModel: ChecklistViewModel, state: MutableState<TextDraft?>, problem: SyncProblem?) {
     val draft = state.value ?: return
-    Saving(draft.list, problem, save = { viewModel.saveText(draft, it) }, onClose = { state.value = null }) { status, save ->
-        EditTextScreen(draft, status, onChange = { state.value = it }, onDiscard = { state.value = null }) {
-            if (draft.text == draft.source) state.value = null else save()
+    // These read the state again, because the last key press can be newer than the screen
+    Saving(
+        draft.list,
+        problem,
+        save = { viewModel.saveText(state.value ?: draft, it) },
+        onClose = { state.value = null },
+    ) { status, save ->
+        EditTextScreen(
+            draft,
+            status,
+            // A late change must not open the editor again
+            onChange = { if (state.value != null) state.value = it },
+            onDiscard = { state.value = null },
+        ) {
+            if (state.value?.let { it.text == it.source } != false) state.value = null else save()
         }
     }
 }

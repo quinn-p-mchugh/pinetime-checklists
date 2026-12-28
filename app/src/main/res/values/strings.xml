@@ -66,6 +66,7 @@
     <string name="uncheck_all">Uncheck all</string>
     <string name="unchecked_all">All items are unchecked</string>
     <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
     <string name="checked_name">Checked: %1$s</string>
     <string name="hide_checked">Hide checked items</string>
     <string name="show_checked">Show checked items</string>
@@ -114,6 +115,14 @@
     <string name="item_cut">The watch shows this only up to character %1$d</string>
     <string name="edit_items">Edit items</string>
     <string name="edit_as_text">Edit as text</string>
+    <string name="tool_checkbox">Checkbox</string>
+    <string name="tool_heading">Heading</string>
+    <string name="tool_outdent">Outdent</string>
+    <string name="tool_indent">Indent</string>
+    <string name="tool_line_up">Move line up</string>
+    <string name="tool_line_down">Move line down</string>
+    <string name="tool_bold">Bold</string>
+    <string name="tool_italic">Italic</string>
     <string name="markdown_text">Markdown text of the file</string>
     <string name="done">Done</string>
     <string name="delete_name">Delete %1$s</string>

@@ -10,6 +10,8 @@ class WatchTextTest {
     fun `removes markdown and emoji`() {
         assertEquals("Read the guide", convert("**Read** [the guide](https://example.com) 📚"))
         assertEquals("Call Sam", convert("Call [[people/Sam|Sam]]"))
+        assertEquals("Water the big plants", convert("*Water* the _big_ ~~plants~~"))
+        assertEquals("2 * 3 snake_case_name", convert("2 * 3 snake_case_name"))
         assertEquals("Water plants", convert("🪴 Water plants ✅"))
     }
 

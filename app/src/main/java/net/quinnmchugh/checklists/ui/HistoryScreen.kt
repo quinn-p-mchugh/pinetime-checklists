@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -56,7 +57,7 @@ fun HistoryScreen(list: String, items: List<ItemHistory>?, problem: SyncProblem?
 private fun HistoryRow(item: ItemHistory) {
     // Screen readers read an item with its numbers in one go
     Column(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp)) {
-        Text(item.text, style = MaterialTheme.typography.titleMedium)
+        Text(remember(item.text) { styledText(item.text) }, style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Count(R.string.last_week, item.week, Modifier.weight(1f))
             Count(R.string.last_month, item.month, Modifier.weight(1f))

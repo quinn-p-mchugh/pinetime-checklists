@@ -6,7 +6,7 @@ import java.text.Normalizer
 object WatchText {
     private val LINK = Regex("""!?\[([^\]]*)]\([^)]*\)""")
     private val WIKI_LINK = Regex("""\[\[(?:[^\]|]*\|)?([^\]]*)]]""")
-    private val EMPHASIS = Regex("""(\*\*|__|~~|==|`)(.+?)\1""")
+    private val OTHER_MARKS = Regex("""(~~|==|`)(.+?)\1""")
     private val COMBINING_MARKS = Regex("""\p{M}+""")
     private val SPACES = Regex(""" {2,}""")
     private val REPLACEMENTS = mapOf(
@@ -38,7 +38,7 @@ object WatchText {
     }
 
     private fun withoutMarkdown(text: String): String =
-        text.replace(WIKI_LINK, "$1").replace(LINK, "$1").replace(EMPHASIS, "$2")
+        InlineMarkdown(text.replace(WIKI_LINK, "$1").replace(LINK, "$1")).plain.replace(OTHER_MARKS, "$2")
 
     private fun convertCodePoint(codePoint: Int): String = when {
         codePoint in 0x20..0x7E -> codePoint.toChar().toString()

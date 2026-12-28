@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -40,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -352,7 +354,10 @@ private fun EditRow(
     }
 }
 
-/** Edits the whole text of a list. The parameters are like those of [EditItemsScreen]. */
+/**
+ * Edits the whole text of a list, with a toolbar for markdown. The parameters are like those of [EditItemsScreen], but
+ * [draft] is only the text to start with.
+ */
 @Composable
 fun EditTextScreen(
     draft: TextDraft,
@@ -362,15 +367,32 @@ fun EditTextScreen(
     onSave: () -> Unit,
 ) {
     val snackbar = remember { SnackbarHostState() }
-    EditorScaffold(draft.list, status, draft.text != draft.source, snackbar, onDiscard, onDone = onSave) {
+    val field = rememberTextFieldState(draft.text, TextRange.Zero)
+
+    fun report() = onChange(draft.copy(text = field.text.toString()))
+
+    val currentReport by rememberUpdatedState(::report)
+    LaunchedEffect(field) { snapshotFlow { field.text.toString() }.collect { currentReport() } }
+    EditorScaffold(
+        draft.list,
+        status,
+        draft.text != draft.source,
+        snackbar,
+        onDiscard,
+        onDone = {
+            report()
+            onSave()
+        },
+    ) {
         TextField(
-            value = draft.text,
-            onValueChange = { onChange(draft.copy(text = it)) },
+            state = field,
             modifier = Modifier.fillMaxWidth().weight(1f),
             textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
             label = { Text(stringResource(R.string.markdown_text)) },
+            inputTransformation = ContinueLists,
             colors = plainFieldColors(),
         )
+        MarkdownToolbar(field)
     }
 }
 
