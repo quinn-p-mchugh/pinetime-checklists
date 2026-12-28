@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">Checklists</string>
+    <string name="back">Back</string>
+
+    <!-- Choosing a folder -->
+    <string name="choose_folder">Choose folder</string>
+    <string name="change_folder">Change folder</string>
+    <string name="folder_name">Folder: %1$s</string>
+    <string name="welcome_title">Choose your checklist folder</string>
+    <string name="welcome_text">Each markdown file (.md) with checkboxes in that folder becomes a list on your watch. The app changes only the checkboxes and, if you turn on daily clearing, the reset time at the top of the file.</string>
+
+    <!-- Lists -->
+    <string name="no_lists_title">No checklists here yet</string>
+    <string name="no_lists_text">Add a file that ends in .md to this folder, with one line for each item:</string>
+    <string name="no_lists_example" translatable="false">- [ ] Water the plants\n- [ ] Pack lunch</string>
+    <string name="progress" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
+    <string name="clears_daily">Clears daily at %1$s</string>
+    <string name="check_again">Check files again</string>
+
+    <!-- Watch status -->
+    <string name="watch">Watch</string>
+    <string name="watch_never">Your watch is not set up yet</string>
+    <string name="watch_synced">Watch synced %1$s</string>
+    <string name="watch_waiting">Waiting for the watch. Last contact: %1$s</string>
+    <string name="set_up_watch">Set up watch</string>
+
+    <!-- One list -->
+    <string name="clear_daily">Clear every day</string>
+    <string name="clear_daily_off">Checks stay until you remove them</string>
+    <string name="clear_daily_on">Each day\'s results go to %1$s</string>
+    <string name="clear_time">Clear at</string>
+    <string name="set_time">Set time</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- Problems -->
+    <string name="problem">Problem</string>
+    <string name="folder_unavailable">The app cannot use the folder. It may have been moved or deleted. Choose it again.</string>
+    <string name="history_columns">Nothing was cleared, because the first line of %1$s has changed. Change it back to: %2$s</string>
+    <string name="unreadable_file">\"%1$s\" is not a UTF-8 text file, so it is not shown</string>
+    <string name="invalid_reset">The reset time in this file is not valid, so the list does not clear. Write it like this: reset: \"04:00\"</string>
+    <string name="list_not_on_watch" tools:ignore="PluralsCandidate">Not on the watch, which holds %1$d lists</string>
+    <plurals name="items_not_on_watch">
+        <item quantity="one">%1$d item does not fit on the watch. It holds %2$d for each list and %3$,d in all, or fewer if they are long.</item>
+        <item quantity="other">%1$d items do not fit on the watch. It holds %2$d for each list and %3$,d in all, or fewer if they are long.</item>
+    </plurals>
+    <plurals name="items_cut">
+        <item quantity="one">%1$d item is cut to %2$d characters on the watch</item>
+        <item quantity="other">%1$d items are cut to %2$d characters on the watch</item>
+    </plurals>
+
+    <!-- Watch setup -->
+    <string name="setup_intro">Gadgetbridge carries messages between this app and your watch. Set it up once:</string>
+    <string name="setup_step_firmware">Install the InfiniTime firmware that includes Checklists.</string>
+    <string name="setup_step_settings">In Gadgetbridge, open your watch\'s settings, then <b>Developer settings</b>, then <b>BLE Intent API</b>.</string>
+    <string name="setup_step_write">Turn on <b>Allow GATT interaction through BLE Intent API</b>.</string>
+    <string name="setup_step_notify">Turn on <b>Broadcast GATT notification Intents through BLE Intent API</b>.</string>
+    <string name="setup_step_filter">Set the characteristic filter to this value. Do not leave it empty, because that can make firmware updates fail.</string>
+    <string name="setup_step_package">Set the package to this value.</string>
+    <string name="setup_step_reconnect">Disconnect the watch in Gadgetbridge and connect it again.</string>
+    <string name="copy_filter">Copy characteristic filter</string>
+    <string name="copy_package">Copy package</string>
+    <string name="open_gadgetbridge">Open Gadgetbridge</string>
+    <string name="gadgetbridge_missing">Gadgetbridge is not installed</string>
+</resources>
