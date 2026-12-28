@@ -90,14 +90,79 @@ class ChecklistRepositoryTest {
     }
 
     @Test
+    fun `a list keeps its checks on days that are left out`() = runTest {
+        // 2 March 2026 is a Monday, so the list clears on Tuesday and then on Friday
+        folder.edit("Work", "---\nreset: 04:00\nreset_days: [tue, fri]\n---\n- [ ] Plan")
+        repository.refresh()
+        now = LocalDateTime.of(2026, 3, 3, 9, 0)
+        repository.setChecked("Work", id("Work", "Plan"), true)
+        now = LocalDateTime.of(2026, 3, 6, 3, 0)
+        repository.refresh()
+        assertTrue(list("Work").items.single().isChecked)
+        assertEquals(listOf("2026-02-27 Plan FALSE"), folder.historyLines())
+        now = LocalDateTime.of(2026, 3, 6, 4, 0)
+        repository.refresh()
+        assertEquals(false, list("Work").items.single().isChecked)
+        now = LocalDateTime.of(2026, 3, 11, 12, 0)
+        repository.refresh()
+        assertEquals(
+            listOf(
+                "2026-02-27 Plan FALSE",
+                "2026-03-03 Plan TRUE 2026-03-03 09:00:00",
+                "2026-03-06 Plan FALSE",
+            ),
+            folder.historyLines(),
+        )
+    }
+
+    @Test
+    fun `counts how often items were done`() = runTest {
+        folder.edit("Morning", daily("- [ ] Stretch", "- [ ] Water"))
+        repository.refresh()
+        assertEquals(DoneCount(0, 0), repository.historyOf("Morning")[0].month)
+        repeat(10) { day ->
+            repository.setChecked("Morning", id("Morning", "Stretch"), day % 2 == 0)
+            now = now.plusDays(1)
+            repository.refresh()
+        }
+        val (stretch, water) = repository.historyOf("Morning")
+        assertEquals(listOf(DoneCount(3, 7), DoneCount(5, 10)), listOf(stretch.week, stretch.month))
+        assertEquals(DoneCount(0, 10), water.month)
+        assertEquals(emptyList<ItemHistory>(), repository.historyOf("Gone"))
+    }
+
+    @Test
+    fun `remembers headings, nesting, and what is hidden`() = runTest {
+        folder.edit("Trip", "- [ ] Tent\n  - [ ] Pegs\n## Food ##\n- [ ] Tofu\n- [ ] Oats\n#\n- [ ] Map")
+        repository.refresh()
+        assertEquals(listOf(0, 1, 0, 0, 0), list("Trip").items.map { it.depth })
+        assertEquals(listOf(null, null, "Food", null, ""), list("Trip").items.map { it.heading })
+        repository.setHidesChecked("Trip", true)
+        repository.setWidgetList(5, "Trip")
+        repository.setWidgetList(6, "Trip")
+        repository.renameList("Trip", "Hike")
+        repository.forgetWidgets(setOf(6))
+        repository.refresh()
+        assertTrue(list("Hike").hidesChecked)
+        assertEquals(mapOf(5 to "Hike"), repository.overview.value.widgetLists)
+    }
+
+    @Test
+    fun `a new item goes to the end without being nested`() = runTest {
+        folder.edit("Trip", "- [ ] Tent\n  - [ ] Pegs\n")
+        repository.addItem("Trip", "Map")
+        assertEquals("- [ ] Tent\n  - [ ] Pegs\n- [ ] Map\n", folder.text("Trip"))
+    }
+
+    @Test
     fun `turning on daily clearing keeps the current checks`() = runTest {
         folder.edit("Morning", "- [x] Stretch")
         repository.refresh()
         now = now.plusDays(2)
-        repository.setResetTime("Morning", LocalTime.of(4, 0))
+        repository.setReset("Morning", ResetSchedule(LocalTime.of(4, 0)))
         assertEquals(daily("- [x] Stretch"), plain("Morning"))
         assertNull(folder.history)
-        repository.setResetTime("Morning", null)
+        repository.setReset("Morning", null)
         assertEquals("- [x] Stretch", plain("Morning"))
     }
 
@@ -107,7 +172,7 @@ class ChecklistRepositoryTest {
         repository.refresh()
         val stretch = id("Morning", "Stretch")
         folder.remove("Morning")
-        repository.setResetTime("Morning", null)
+        repository.setReset("Morning", null)
         repository.setChecked("Morning", stretch, true)
         assertTrue(repository.overview.value.lists.isEmpty())
     }
@@ -121,7 +186,7 @@ class ChecklistRepositoryTest {
         val monday = listOf("2026-03-02 Stretch TRUE 2026-03-02 08:00:00")
         assertEquals(monday, folder.historyLines())
 
-        repository.setResetTime("Morning", LocalTime.of(12, 0))
+        repository.setReset("Morning", ResetSchedule(LocalTime.of(12, 0)))
         now = LocalDateTime.of(2026, 3, 3, 12, 0)
         repository.refresh()
         assertEquals(monday, folder.historyLines())
@@ -138,8 +203,8 @@ class ChecklistRepositoryTest {
         now = LocalDateTime.of(2026, 3, 3, 10, 0)
         repository.refresh()
         val monday = folder.historyLines()
-        repository.setResetTime("Morning", null)
-        repository.setResetTime("Morning", LocalTime.of(12, 0))
+        repository.setReset("Morning", null)
+        repository.setReset("Morning", ResetSchedule(LocalTime.of(12, 0)))
         now = LocalDateTime.of(2026, 3, 3, 12, 0)
         repository.refresh()
         assertEquals(monday, folder.historyLines())
@@ -322,7 +387,7 @@ class ChecklistRepositoryTest {
         folder.edit("Shop", "- [ ] Tofu\n- [ ] Oats")
         val source = checkNotNull(repository.textOf("Shop"))
         repository.setChecked("Shop", id("Shop", "Oats"), true)
-        val draft = ListDraft.of("Shop", source).moved(1, 0).withText(0, "Rice").first
+        val draft = ListDraft.of("Shop", source).dragged(1, 0).withText(0, "Rice").first
         assertEquals(SaveResult.SAVED, repository.saveItems(draft, replacesOthers = false))
         assertEquals("- [x] Oats\n- [ ] Rice", folder.text("Shop"))
 

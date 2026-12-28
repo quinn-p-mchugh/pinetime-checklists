@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,6 +22,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -83,14 +87,25 @@ data class SaveStatus(val problem: SyncProblem? = null, val hasFailed: Boolean =
  *   draft: The items.
  *   status: Why the changes could not be saved, if so.
  *   onChange: Takes the changed items.
+ *   onDiscard: Leaves the screen without saving.
  *   onSave: Saves them and leaves the screen. Going back does the same.
  */
 @Composable
-fun EditItemsScreen(draft: ListDraft, status: SaveStatus, onChange: (ListDraft) -> Unit, onSave: () -> Unit) {
+fun EditItemsScreen(
+    draft: ListDraft,
+    status: SaveStatus,
+    onChange: (ListDraft) -> Unit,
+    onDiscard: () -> Unit = {},
+    onSave: () -> Unit,
+) {
     val scroll = rememberLazyListState()
     // A new list starts with an empty item, ready for typing
     var focusKey by rememberSaveable { mutableStateOf(draft.items.singleOrNull()?.takeIf { it.text.isEmpty() }?.key) }
-    var deleteKey by rememberSaveable { mutableStateOf<Int?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    var beforeDeletion by remember { mutableStateOf<ListDraft?>(null) }
+    // While an item is dragged, those nested in it are hidden, because they move with it
+    var draggedKey by remember { mutableStateOf<Int?>(null) }
+    val currentDraft by rememberUpdatedState(draft)
     var isAskingAboutEmptied by rememberSaveable { mutableStateOf(false) }
 
     fun change(result: Pair<ListDraft, Int>, oldKey: Int?) {
@@ -102,42 +117,54 @@ fun EditItemsScreen(draft: ListDraft, status: SaveStatus, onChange: (ListDraft) 
         if (draft.emptiedItems.isEmpty()) onSave() else isAskingAboutEmptied = true
     }
 
+    fun delete(item: DraftItem) {
+        // Nothing is lost with a new item that has no text yet
+        if (item.index != null || item.text.isNotBlank()) beforeDeletion = draft
+        onChange(draft.without(item.key))
+    }
+
+    OfferUndo(draft, beforeDeletion, snackbar, onUndo = { onChange(currentDraft.withItemsOf(it)) }) { beforeDeletion = null }
     ScrollToNewItem(draft, focusKey, scroll)
-    EditorScaffold(draft.list, status, onDone = ::leave) {
-        val currentDraft by rememberUpdatedState(draft)
+    EditorScaffold(draft.list, status, !draft.isUnchanged, snackbar, onDiscard, onDone = ::leave) {
         val reorder = rememberReorderableLazyListState(scroll) { from, to ->
-            val moved = currentDraft.items.indexOfFirst { it.key == from.key }
-            onChange(currentDraft.moved(moved, currentDraft.items.indexOfFirst { it.key == to.key }))
+            val key = from.key as? Int ?: return@rememberReorderableLazyListState
+            val target = to.key as? Int ?: return@rememberReorderableLazyListState
+            onChange(currentDraft.dragged(key, target))
         }
+        val nested = draggedKey?.let(draft::nestedIn).orEmpty()
+        val rows = draft.items.filter { it.key !in nested }
         LazyColumn(Modifier.weight(1f), scroll, PaddingValues(vertical = 8.dp)) {
-            itemsIndexed(draft.items, key = { _, item -> item.key }) { index, item ->
-                ReorderableItem(reorder, key = item.key) { isDragging ->
+            rows.forEachIndexed { index, item ->
+                if (item.section != (rows.getOrNull(index - 1)?.section ?: 0) && item.heading != null) {
+                    item(key = "heading ${item.section}") { SectionHeading(item.heading) }
+                }
+                item(key = item.key) { ReorderableItem(reorder, key = item.key) { isDragging ->
                     Surface(shadowElevation = if (isDragging) 4.dp else 0.dp) {
                         EditRow(
                             item = item,
                             handle = { name ->
-                                val moves = movesOf(draft, index, onChange)
+                                val moves = movesOf(draft, item.key, onChange)
                                 if (moves.isEmpty()) {
                                     Spacer(Modifier.size(48.dp))
                                 } else {
-                                    MoveHandle(name, moves, Modifier.draggableHandle())
+                                    MoveHandle(
+                                        name,
+                                        moves,
+                                        Modifier.draggableHandle(
+                                            onDragStarted = { draggedKey = item.key },
+                                            onDragStopped = { draggedKey = null },
+                                        ),
+                                    )
                                 }
                             },
                             needsFocus = focusKey == item.key,
                             onFocused = { focusKey = null },
                             onTextChange = { change(draft.withText(item.key, it), item.key) },
                             onNext = { change(draft.withNewItem(item.key), item.key) },
-                            onDelete = {
-                                // Nothing is lost with a new item that has no text yet
-                                if (item.index == null && item.text.isBlank()) {
-                                    onChange(draft.without(item.key))
-                                } else {
-                                    deleteKey = item.key
-                                }
-                            },
+                            onDelete = { delete(item) },
                         )
                     }
-                }
+                } }
             }
             item {
                 TextButton(onClick = { change(draft.withNewItem(), null) }, Modifier.padding(horizontal = 4.dp)) {
@@ -148,13 +175,6 @@ fun EditItemsScreen(draft: ListDraft, status: SaveStatus, onChange: (ListDraft) 
         }
     }
 
-    draft.items.firstOrNull { it.key == deleteKey }?.let { item ->
-        val name = item.text.ifBlank { draft.originalText(item) }
-        DeleteDialog(stringResource(R.string.delete_title, name), text = null, onCancel = { deleteKey = null }) {
-            deleteKey = null
-            onChange(draft.without(item.key))
-        }
-    }
     if (isAskingAboutEmptied) {
         val count = draft.emptiedItems.size
         DeleteDialog(
@@ -168,20 +188,52 @@ fun EditItemsScreen(draft: ListDraft, status: SaveStatus, onChange: (ListDraft) 
     }
 }
 
+/**
+ * Offers to bring a deleted item back until someone deletes, adds, or moves another one.
+ *
+ * Args:
+ *   draft: The items now.
+ *   beforeDeletion: The items before the last deletion, or null if there is nothing to undo.
+ *   snackbar: Shows the offer.
+ *   onUndo: Takes the earlier items.
+ *   onEnd: Forgets the deletion.
+ */
+@Composable
+private fun OfferUndo(
+    draft: ListDraft,
+    beforeDeletion: ListDraft?,
+    snackbar: SnackbarHostState,
+    onUndo: (ListDraft) -> Unit,
+    onEnd: () -> Unit,
+) {
+    val undo = stringResource(R.string.undo)
+    val resources = LocalResources.current
+    val keys = draft.items.map { it.key }
+    LaunchedEffect(keys) {
+        val earlier = beforeDeletion ?: return@LaunchedEffect
+        onEnd()
+        val deleted = earlier.items.first { it.key !in keys }
+        val message = resources.getString(R.string.deleted_name, deleted.text.ifBlank { earlier.originalText(deleted) })
+        val result = snackbar.showSnackbar(message, undo, duration = SnackbarDuration.Long)
+        if (result == SnackbarResult.ActionPerformed) onUndo(earlier)
+    }
+}
+
 /** Brings the item that gets the focus onto the screen, because a row outside of it cannot have the focus. */
 @Composable
 private fun ScrollToNewItem(draft: ListDraft, focusKey: Int?, scroll: LazyListState) {
     LaunchedEffect(focusKey) {
         val index = draft.items.indexOfFirst { it.key == focusKey }
-        val isVisible = scroll.layoutInfo.visibleItemsInfo.any { it.index == index }
-        if (index > 0 && !isVisible) scroll.scrollToItem(index - 1)
+        val isVisible = scroll.layoutInfo.visibleItemsInfo.any { it.key == focusKey }
+        // Headings are rows too
+        val headings = draft.items.take(index + 1).filter { it.heading != null }.distinctBy { it.section }.size
+        if (index > 0 && !isVisible) scroll.scrollToItem(index + headings - 1)
     }
 }
 
-private fun movesOf(draft: ListDraft, index: Int, onChange: (ListDraft) -> Unit): List<Pair<Int, () -> Unit>> =
-    listOf(R.string.move_up to index - 1, R.string.move_down to index + 1)
-        .filter { (_, target) -> draft.canMove(index, target) }
-        .map { (label, target) -> label to { onChange(draft.moved(index, target)) } }
+private fun movesOf(draft: ListDraft, key: Int, onChange: (ListDraft) -> Unit): List<Pair<Int, () -> Unit>> =
+    listOf(R.string.move_up to draft.movedUp(key), R.string.move_down to draft.movedDown(key))
+        .mapNotNull { (label, moved) -> moved?.let { label to { onChange(it) } } }
 
 @Composable
 private fun EditRow(
@@ -206,7 +258,7 @@ private fun EditRow(
     val name = item.text.ifBlank { stringResource(R.string.empty_item) }
     val isCut = WatchText.convert(item.text, Int.MAX_VALUE).length > WatchContent.MAX_TEXT_LENGTH
     Row(
-        Modifier.fillMaxWidth().padding(start = (16 * item.depth).dp),
+        Modifier.fillMaxWidth().padding(start = indentOf(item.depth)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         handle(name)
@@ -236,8 +288,15 @@ private fun EditRow(
 
 /** Edits the whole text of a list. The parameters are like those of [EditItemsScreen]. */
 @Composable
-fun EditTextScreen(draft: TextDraft, status: SaveStatus, onChange: (TextDraft) -> Unit, onSave: () -> Unit) {
-    EditorScaffold(draft.list, status, onDone = onSave) {
+fun EditTextScreen(
+    draft: TextDraft,
+    status: SaveStatus,
+    onChange: (TextDraft) -> Unit,
+    onDiscard: () -> Unit = {},
+    onSave: () -> Unit,
+) {
+    val snackbar = remember { SnackbarHostState() }
+    EditorScaffold(draft.list, status, draft.text != draft.source, snackbar, onDiscard, onDone = onSave) {
         TextField(
             value = draft.text,
             onValueChange = { onChange(draft.copy(text = it)) },
@@ -256,21 +315,41 @@ fun plainFieldColors() = TextFieldDefaults.colors(
     unfocusedContainerColor = Color.Transparent,
 )
 
+/**
+ * The frame around an editor.
+ *
+ * Args:
+ *   title: The name of the list.
+ *   status: Why the changes could not be saved, if so.
+ *   hasChanges: Whether there is something to discard.
+ *   snackbar: Shows short messages.
+ *   onDiscard: Leaves without saving, after the person has confirmed it.
+ *   onDone: Saves and leaves.
+ *   content: The editor.
+ */
 @Composable
 private fun EditorScaffold(
     title: String,
     status: SaveStatus,
+    hasChanges: Boolean,
+    snackbar: SnackbarHostState,
+    onDiscard: () -> Unit,
     onDone: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    var isAskingToDiscard by rememberSaveable { mutableStateOf(false) }
     BackHandler(onBack = onDone)
     Scaffold(
         topBar = {
-            BackTopBar(title, onDone) { TextButton(onClick = onDone) { Text(stringResource(R.string.done)) } }
+            BackTopBar(title, onDone) {
+                TextButton(onClick = onDone) { Text(stringResource(R.string.done)) }
+                if (hasChanges) OverflowMenu(listOf(R.string.discard_changes to { isAskingToDiscard = true }))
+            }
         },
+        snackbarHost = { SnackbarHost(snackbar, Modifier.imePadding()) },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().readableWidth(),
             Arrangement.Top,
         ) {
             ProblemBanner(status.problem)
@@ -279,5 +358,14 @@ private fun EditorScaffold(
             }
             content()
         }
+    }
+    if (isAskingToDiscard) {
+        ConfirmDialog(
+            title = stringResource(R.string.discard_title),
+            text = stringResource(R.string.discard_text),
+            confirm = stringResource(R.string.discard),
+            onCancel = { isAskingToDiscard = false },
+            onConfirm = onDiscard,
+        )
     }
 }

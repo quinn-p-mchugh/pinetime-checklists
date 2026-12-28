@@ -2,7 +2,6 @@ package net.quinnmchugh.checklists.core
 
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
 
 /**
  * The result of reading a file again.
@@ -38,29 +37,30 @@ object ListMerger {
         now: LocalDateTime,
     ): MergeResult {
         val changeTime = (modifiedAt ?: now).coerceAtMost(now).toLocalSeconds()
-        val current = ListState(
-            name = name,
-            resetMinute = document.resetTime?.let { it.toSecondOfDay() / 60 },
+        val items = mergeItems(name, document, previous, changeTime)
+        val known = previous ?: ListState(name, seenAt = 0, items = emptyList())
+        val current = known.copy(
+            resetMinute = document.reset?.let { it.time.toSecondOfDay() / 60 },
+            skippedDays = document.reset?.skippedDays ?: 0,
             seenAt = now.toLocalSeconds(),
-            items = mergeItems(name, document, previous, changeTime),
-            frozenDay = previous?.let { frozenDay(it, document.resetTime) },
-            isOnWatch = previous?.isOnWatch ?: true,
+            items = items,
+            frozenDay = previous?.let { frozenDay(it, document.reset) },
         )
-        val reset = current.resetTime
-        if (previous?.resetTime == null || reset == null) return MergeResult(current, emptyList())
+        val reset = current.reset
+        if (previous?.reset == null || reset == null) return MergeResult(current, emptyList())
 
-        val lastDay = ResetSchedule.dayOf(reset, localTimeOf(previous.seenAt))
-        val today = ResetSchedule.dayOf(reset, now)
+        val lastDay = reset.dayOf(localTimeOf(previous.seenAt))
+        val today = reset.dayOf(now)
         if (lastDay >= today) return MergeResult(current, emptyList())
-        val isEditedToday = modifiedAt != null && modifiedAt >= today.atTime(reset)
+        val isEditedToday = modifiedAt != null && modifiedAt >= today.atTime(reset.time)
         return endDay(current, previous, isEditedToday, reset, lastDay, today)
     }
 
-    /** Freezes the days that ended under the old clear time if the time has changed. */
-    private fun frozenDay(previous: ListState, reset: LocalTime?): Long? {
-        val oldReset = previous.resetTime
+    /** Freezes the days that ended under the old schedule if it has changed. */
+    private fun frozenDay(previous: ListState, reset: ResetSchedule?): Long? {
+        val oldReset = previous.reset
         if (oldReset == null || oldReset == reset) return previous.frozenDay
-        val lastEndedDay = ResetSchedule.dayOf(oldReset, localTimeOf(previous.seenAt)).toEpochDay() - 1
+        val lastEndedDay = oldReset.dayOf(localTimeOf(previous.seenAt)).toEpochDay() - 1
         return maxOf(lastEndedDay, previous.frozenDay ?: lastEndedDay)
     }
 
@@ -72,15 +72,22 @@ object ListMerger {
         changeTime: Long,
     ): List<ItemState> {
         val known = previous?.itemsById().orEmpty()
-        return document.items.zip(document.itemIds(name)).map { (item, id) ->
+        val headings = headingsOf(document)
+        return document.items.zip(document.itemIds(name)).mapIndexed { index, (item, id) ->
             val old = known[id]
             val changedAt = when {
                 old != null && old.isChecked == item.isChecked -> old.changedAt
                 old == null && !item.isChecked -> 0
                 else -> changeTime
             }
-            ItemState(item.text, item.isChecked, changedAt, item.marker)
+            ItemState(item.text, item.isChecked, changedAt, item.marker, item.depth, headings[index])
         }
+    }
+
+    /** Returns the heading for each item that starts a section, which can be empty, and null for the others. */
+    private fun headingsOf(document: ChecklistDocument): List<String?> = document.items.mapIndexed { index, item ->
+        val startsSection = item.section != (document.items.getOrNull(index - 1)?.section ?: 0)
+        if (startsSection) item.heading.orEmpty() else null
     }
 
     /**
@@ -92,17 +99,17 @@ object ListMerger {
         current: ListState,
         previous: ListState,
         isEditedToday: Boolean,
-        reset: LocalTime,
+        reset: ResetSchedule,
         lastDay: LocalDate,
         today: LocalDate,
     ): MergeResult {
         val finished = if (isEditedToday) previous else current
         val history = (historyOf(finished, lastDay) +
-            missedDays(lastDay, today).flatMap { day -> historyOf(finished.unchecked(), day) })
+            missedDays(reset, lastDay, today).flatMap { day -> historyOf(finished.unchecked(), day) })
             .filterNot { current.isFrozen(it.date) }
 
         val known = previous.itemsById()
-        val clearedAt = today.atTime(reset).toLocalSeconds()
+        val clearedAt = today.atTime(reset.time).toLocalSeconds()
         val items = current.items.zip(current.itemIds()).map { (item, id) ->
             val isCheckedToday = isEditedToday && item.isChecked && known[id]?.isChecked != true
             if (isCheckedToday) item else item.copy(isChecked = false, changedAt = clearedAt)
@@ -110,9 +117,9 @@ object ListMerger {
         return MergeResult(current.copy(items = items), history)
     }
 
-    private fun missedDays(lastDay: LocalDate, today: LocalDate): List<LocalDate> {
-        val first = maxOf(lastDay.plusDays(1), today.minusDays(MAX_MISSED_DAYS))
-        return generateSequence(first) { it.plusDays(1) }.takeWhile { it < today }.toList()
+    private fun missedDays(reset: ResetSchedule, lastDay: LocalDate, today: LocalDate): List<LocalDate> {
+        val before = maxOf(lastDay, today.minusDays(MAX_MISSED_DAYS + 1))
+        return generateSequence(reset.nextDay(before), reset::nextDay).takeWhile { it < today }.toList()
     }
 
     private fun ListState.itemsById(): Map<UInt, ItemState> = itemIds().zip(items).toMap()

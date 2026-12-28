@@ -2,7 +2,9 @@ package net.quinnmchugh.checklists.core
 
 import java.io.BufferedReader
 import java.io.BufferedWriter
+import java.time.DayOfWeek
 import java.time.LocalDateTime
+import java.time.LocalTime
 import kotlin.random.Random
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -155,6 +157,26 @@ class WatchSyncTest {
         repository.setShortcut("Morning")
         push()
         assertEquals(listOf("Shop", "Morning"), watchItems().map { it.substringBefore("\t") }.distinct())
+        assertEquals(listOf("shortcut Morning"), run("shortcut"))
+    }
+
+    @Test
+    fun `the watch leaves out the same days`() = runTest {
+        // 2 March 2026 is a Monday
+        repository.refresh()
+        repository.setReset("Morning", ResetSchedule(LocalTime.of(4, 0), setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)))
+        repository.setShortcut("Morning")
+        connect()
+        run("tap 0")
+        run("disconnect")
+        setTime(LocalDateTime.of(2026, 3, 4, 3, 59))
+        repository.refresh()
+        assertEquals("Morning\tStretch\t1", watchItems()[0])
+        assertEquals(phoneItems(), watchItems())
+        setTime(LocalDateTime.of(2026, 3, 4, 4, 0))
+        repository.refresh()
+        assertEquals("Morning\tStretch\t0", watchItems()[0])
+        assertEquals(phoneItems(), watchItems())
         assertEquals(listOf("shortcut Morning"), run("shortcut"))
     }
 

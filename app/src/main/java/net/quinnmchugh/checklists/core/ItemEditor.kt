@@ -5,13 +5,14 @@ package net.quinnmchugh.checklists.core
  *
  * @property index The place of the item in the file before the changes, or null if it is new.
  * @property text Its text. It is one line and not empty.
+ * @property depth How deep it is nested. It matters only for new items.
  */
-data class EditedItem(val index: Int?, val text: String)
+data class EditedItem(val index: Int?, val text: String, val depth: Int = 0)
 
 /**
  * Applies the changes of the item editor to a file.
  *
- * Only the lines of items change. Headings, notes, and everything else stay where they are.
+ * An item moves together with everything that is nested below it. Headings and other text stay where they are.
  */
 class ItemEditor(private val document: ChecklistDocument) {
     /** A line of the file. [item] is the place of its item, or null if it has none. */
@@ -28,13 +29,10 @@ class ItemEditor(private val document: ChecklistDocument) {
     /**
      * The group of each item, in the order of the file. Items can only move within their group.
      *
-     * A group is a run of items without anything between them. An item with notes or other items below it is a group of
-     * its own. This way, items cannot end up under another heading or lose what belongs to them.
+     * A group is a run of items on the same level, with nothing between them except what is nested below them. This way,
+     * items cannot end up under another heading.
      */
     val groups: List<Int> = findGroups()
-
-    /** How deep each item is nested, starting from 0. */
-    val depths: List<Int> = findDepths()
 
     /**
      * Changes the items.
@@ -47,8 +45,10 @@ class ItemEditor(private val document: ChecklistDocument) {
      */
     fun apply(edited: List<EditedItem>): ChecklistDocument {
         val result = lines.toMutableList()
-        deleteItems(result, kept = edited.mapNotNull { it.index }.toSet())
-        val lineOf = moveItems(result, edited)
+        val lineOf = result.filter { it.item != null }.associateBy { checkNotNull(it.item) }
+        val order = edited.mapNotNull { it.index }
+        moveItems(result, lineOf, order)
+        deleteItems(result, kept = order.toSet())
         renameItems(lineOf, edited)
         addItems(result, lineOf, edited)
         return ChecklistDocument(join(result))
@@ -70,34 +70,18 @@ class ItemEditor(private val document: ChecklistDocument) {
     }
 
     private fun findGroups(): List<Int> {
-        var group = -1
-        var previous: Line? = null
-        val result = mutableListOf<Int>()
-        lines.forEachIndexed { index, line ->
-            if (line.item != null) {
-                val hasContent = hasContent(lines, index)
-                val continues = previous?.let { it.indent == line.indent } == true && !hasContent
-                if (!continues) group++
-                result += group
-                previous = line.takeUnless { hasContent }
-            } else if (!line.isBlank) {
-                previous = null
+        /** The items above the current line that can still get a sibling, as their indent and group. */
+        val open = ArrayDeque<Pair<Int, Int>>()
+        var last = -1
+        return lines.filterNot { it.isBlank }.mapNotNull { line ->
+            while (open.isNotEmpty() && open.last().first > line.indent.length) open.removeLast()
+            val sibling = open.lastOrNull()?.takeIf { it.first == line.indent.length }
+            when {
+                // Other text on the same level ends the group
+                line.item == null -> null.also { if (sibling != null) open.removeLast() }
+                sibling != null -> sibling.second
+                else -> (++last).also { open += line.indent.length to it }
             }
-        }
-        return result
-    }
-
-    /** Whether something is nested below a line. */
-    private fun hasContent(all: List<Line>, index: Int): Boolean =
-        all.drop(index + 1).firstOrNull { !it.isBlank }?.isInside(all[index]) == true
-
-    private fun findDepths(): List<Int> {
-        val open = ArrayDeque<Int>()
-        return lines.mapNotNull { line ->
-            if (line.isBlank) return@mapNotNull null
-            while (open.isNotEmpty() && open.last() >= line.indent.length) open.removeLast()
-            if (line.item == null) return@mapNotNull null
-            open.size.also { open += line.indent.length }
         }
     }
 
@@ -118,19 +102,62 @@ class ItemEditor(private val document: ChecklistDocument) {
         return (next downTo index + 2).firstOrNull { !all[it - 1].isBlank } ?: (index + 1)
     }
 
+    /** Puts the items of each group in their new order. The bullets stay where they are, so numbers keep counting up. */
+    private fun moveItems(result: MutableList<Line>, lineOf: Map<Int, Line>, order: List<Int>) {
+        groups.indices.groupBy(groups::get).values.forEach { group ->
+            val newOrder = orderOf(group, order)
+            if (newOrder != group) reorder(result, group.map(lineOf::getValue), newOrder.map(lineOf::getValue))
+        }
+    }
+
     /**
-     * Puts the items of each group in their new order. The bullets stay where they are, so numbers keep counting up.
-     *
-     * Returns:
-     *   The line that now holds each item.
+     * Finds the new order of a group. Items that will be deleted stay in front of what was nested below them, or else
+     * behind the item that was before them.
      */
-    private fun moveItems(result: List<Line>, edited: List<EditedItem>): Map<Int, Line> {
-        val lineOf = result.filter { it.item != null }.associateBy { checkNotNull(it.item) }
-        val newOrder = edited.mapNotNull { it.index }.groupBy(groups::get)
-        val moved = newOrder.values.flatMap { order -> order.zip(order.sorted().map(lineOf::getValue)) }.toMap()
-        val contents = lineOf.mapValues { (_, line) -> line.text.drop(bulletOf(line.text).length) }
-        moved.forEach { (item, line) -> line.text = bulletOf(line.text) + contents.getValue(item) }
-        return moved
+    private fun orderOf(group: List<Int>, order: List<Int>): List<Int> {
+        val placeOf = order.withIndex().associate { (place, item) -> item to place }
+        val firstPlaceOf = group.associateWith { item -> subtree(item).mapNotNull(placeOf::get).minOrNull() }
+        val result = group.filter { firstPlaceOf[it] != null }.sortedBy { firstPlaceOf[it] }.toMutableList()
+        group.forEachIndexed { index, item ->
+            if (firstPlaceOf[item] == null) result.add(result.indexOf(group.getOrNull(index - 1)) + 1, item)
+        }
+        return result
+    }
+
+    /** Returns an item and those nested below it. */
+    private fun subtree(item: Int): List<Int> {
+        val depths = document.items.map { it.depth }
+        return listOf(item) + (item + 1..depths.lastIndex).takeWhile { depths[it] > depths[item] }
+    }
+
+    /** Swaps the blocks of items that are next to each other. Blank lines between them stay where they are. */
+    private fun reorder(result: MutableList<Line>, old: List<Line>, new: List<Line>) {
+        val blocks = old.associateWith { line ->
+            val start = result.indexOf(line)
+            result.subList(start, contentEnd(result, start)).toList()
+        }
+        val start = result.indexOf(old.first())
+        val bullets = old.map { bulletOf(it.text) }
+        val gaps = old.zipWithNext { line, next ->
+            result.subList(result.indexOf(line) + blocks.getValue(line).size, result.indexOf(next)).toList()
+        }
+        repeat(blocks.values.sumOf { it.size } + gaps.sumOf { it.size }) { result.removeAt(start) }
+        val moved = new.flatMapIndexed { place, line ->
+            withBullet(blocks.getValue(line), bullets[place]) + gaps.getOrElse(place) { emptyList() }
+        }
+        result.addAll(start, moved)
+    }
+
+    /** Changes the bullet of an item. If the new one is wider or narrower, what is nested below moves with it. */
+    private fun withBullet(block: List<Line>, bullet: String): List<Line> {
+        val line = block.first()
+        val oldBullet = bulletOf(line.text)
+        line.text = bullet + line.text.drop(oldBullet.length)
+        val nested = block.drop(1).filterNot { it.isBlank }
+        val room = (nested.minOfOrNull { it.indent.length } ?: 0) - line.indent.length - 1
+        val change = (bullet.length - oldBullet.length).coerceAtLeast(-room)
+        nested.forEach { it.text = if (change > 0) " ".repeat(change) + it.text else it.text.drop(-change) }
+        return block
     }
 
     private fun renameItems(lineOf: Map<Int, Line>, edited: List<EditedItem>) {
@@ -146,32 +173,40 @@ class ItemEditor(private val document: ChecklistDocument) {
         return replaceRange(start, start + old.length, new)
     }
 
-    /** Adds each new item after the one before it, or before the first one that was there. */
+    /** Adds each new item next to the closest one on its level. */
     private fun addItems(result: MutableList<Line>, lineOf: Map<Int, Line>, edited: List<EditedItem>) {
-        var previous: Line? = null
+        val added = mutableListOf<Line>()
         edited.forEachIndexed { position, item ->
-            previous = if (item.index != null) {
+            added += if (item.index != null) {
                 lineOf.getValue(item.index)
             } else {
-                val next = edited.drop(position + 1).firstNotNullOfOrNull { it.index }?.let(lineOf::getValue)
-                addItem(result, item.text, previous, next)
+                val above = (position - 1 downTo 0).firstOrNull { edited[it].depth <= item.depth }
+                val below = edited.drop(position + 1).firstOrNull { it.index != null && it.depth <= item.depth }
+                addItem(
+                    result,
+                    item.text,
+                    previous = above?.takeIf { edited[it].depth == item.depth }?.let(added::get),
+                    next = below?.takeIf { it.depth == item.depth }?.let { lineOf[it.index] },
+                    parent = above?.let(added::get),
+                )
             }
         }
     }
 
-    private fun addItem(result: MutableList<Line>, text: String, previous: Line?, next: Line?): Line {
-        // Above a nested item, the new one belongs to the same level. Otherwise it would take the nested ones over.
-        val isNested = previous != null && next?.isInside(previous) == true
-        val model = if (previous == null || isNested) next else previous
-        val bullet = model?.let { if (it === previous) nextBullet(it.text) else bulletOf(it.text) } ?: "- "
-        val line = Line("$bullet[ ] $text", lineBreak, item = null)
-        val position = when {
-            previous == null && next == null -> result.size
-            model === next -> result.indexOf(next)
-            else -> contentEnd(result, result.indexOf(previous))
+    private fun addItem(result: MutableList<Line>, text: String, previous: Line?, next: Line?, parent: Line?): Line {
+        val bullet = when {
+            previous != null -> nextBullet(previous.text)
+            next != null -> bulletOf(next.text)
+            parent != null -> parent.indent + " ".repeat(bulletOf(parent.text).length - parent.indent.length) + "- "
+            else -> "- "
         }
-        result.add(position, line)
-        return line
+        val position = when {
+            previous != null -> contentEnd(result, result.indexOf(previous))
+            next != null -> result.indexOf(next)
+            parent != null -> contentEnd(result, result.indexOf(parent))
+            else -> result.size
+        }
+        return Line("$bullet[ ] $text", lineBreak, item = null).also { result.add(position, it) }
     }
 
     /** Adds the line breaks between lines. The last line has one only if the file ended with one before. */

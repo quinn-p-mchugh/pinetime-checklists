@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the widget picker of Android 12 and newer shows. It does not use the theme of this app. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?android:attr/colorBackground"
+    android:orientation="vertical"
+    android:padding="16dp"
+    tools:ignore="Overdraw">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/app_name"
+        android:textAppearance="@android:style/TextAppearance.DeviceDefault.Medium" />
+
+    <CheckBox
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:checked="true"
+        android:text="@string/widget_preview_first" />
+
+    <CheckBox
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="@string/widget_preview_second" />
+</LinearLayout>

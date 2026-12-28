@@ -150,12 +150,17 @@ private fun nameHint(name: String, problem: NameProblem?, hasFailed: Boolean): S
 
 /** Asks before something is deleted. */
 @Composable
-fun DeleteDialog(title: String, text: String?, onCancel: () -> Unit, onDelete: () -> Unit) {
+fun DeleteDialog(title: String, text: String, onCancel: () -> Unit, onDelete: () -> Unit) =
+    ConfirmDialog(title, text, stringResource(R.string.delete), onCancel, onDelete)
+
+/** Asks before something that cannot be undone. The label [confirm] says what happens. */
+@Composable
+fun ConfirmDialog(title: String, text: String, confirm: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(title) },
-        text = text?.let { { Text(it) } },
-        confirmButton = { TextButton(onClick = onDelete) { Text(stringResource(R.string.delete)) } },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(confirm) } },
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
     )
 }

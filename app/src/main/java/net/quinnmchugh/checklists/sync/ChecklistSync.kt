@@ -2,7 +2,6 @@ package net.quinnmchugh.checklists.sync
 
 import android.util.Log
 import java.io.IOException
-import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -11,8 +10,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import net.quinnmchugh.checklists.core.ChecklistRepository
+import net.quinnmchugh.checklists.core.ItemHistory
 import net.quinnmchugh.checklists.core.ListDraft
 import net.quinnmchugh.checklists.core.ListOrder
+import net.quinnmchugh.checklists.core.ResetSchedule
 import net.quinnmchugh.checklists.core.SaveResult
 import net.quinnmchugh.checklists.core.UnexpectedHistoryException
 import net.quinnmchugh.checklists.core.UnreadableHistoryException
@@ -52,8 +53,8 @@ class ChecklistSync(
     suspend fun setChecked(list: String, itemId: UInt, isChecked: Boolean) =
         change { repository.setChecked(list, itemId, isChecked) }
 
-    /** Changes when a list clears. See [ChecklistRepository.setResetTime]. */
-    suspend fun setResetTime(list: String, time: LocalTime?) = change { repository.setResetTime(list, time) }
+    /** Changes when a list clears. See [ChecklistRepository.setReset]. */
+    suspend fun setReset(list: String, schedule: ResetSchedule?) = change { repository.setReset(list, schedule) }
 
     /** See [ChecklistRepository.uncheckAll]. */
     suspend fun uncheckAll(list: String): Map<UInt, Long> = change { repository.uncheckAll(list) }.orEmpty()
@@ -92,6 +93,19 @@ class ChecklistSync(
 
     /** See [ChecklistRepository.setOnWatch]. */
     suspend fun setOnWatch(list: String, isOnWatch: Boolean) = change { repository.setOnWatch(list, isOnWatch) }
+
+    /** See [ChecklistRepository.setHidesChecked]. */
+    suspend fun setHidesChecked(list: String, hidesChecked: Boolean) =
+        change { repository.setHidesChecked(list, hidesChecked) }
+
+    /** See [ChecklistRepository.setWidgetList]. */
+    suspend fun setWidgetList(widget: Int, list: String) = change { repository.setWidgetList(widget, list) }
+
+    /** See [ChecklistRepository.forgetWidgets]. */
+    suspend fun forgetWidgets(widgets: Set<Int>) = change { repository.forgetWidgets(widgets) }
+
+    /** Counts how often items were done. Returns null if that failed. See [ChecklistRepository.historyOf]. */
+    suspend fun historyOf(list: String): List<ItemHistory>? = reportingProblems { repository.historyOf(list) }
 
     /**
      * Handles a message from the watch and answers it.

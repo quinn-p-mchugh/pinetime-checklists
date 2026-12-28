@@ -16,7 +16,6 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 import net.quinnmchugh.checklists.ChecklistApp
 import net.quinnmchugh.checklists.core.ListState
-import net.quinnmchugh.checklists.core.ResetSchedule
 
 /** Receives messages from the watch, even while the app is closed. */
 class WatchReceiver : BroadcastReceiver() {
@@ -62,7 +61,7 @@ object BackgroundWork {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val now = LocalDateTime.now()
-        val next = lists.mapNotNull { it.resetTime }.minOfOrNull { ResetSchedule.nextReset(it, now) }
+        val next = lists.mapNotNull { it.reset }.minOfOrNull { it.nextReset(now) }
         if (next == null) {
             alarms.cancel(intent)
             return

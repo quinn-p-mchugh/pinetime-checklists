@@ -83,7 +83,7 @@ fun ListsScreen(
             Welcome(onChooseFolder, Modifier.padding(padding))
             return@Scaffold
         }
-        Column(Modifier.padding(padding)) {
+        Column(Modifier.padding(padding).readableWidth()) {
             ProblemBanner(state.problem)
             PullToRefreshBox(
                 isRefreshing = state.folder.isLoading,
@@ -113,7 +113,7 @@ fun ListsScreen(
 @Composable
 private fun Welcome(onChooseFolder: () -> Unit, modifier: Modifier = Modifier) {
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).readableWidth().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
@@ -135,7 +135,7 @@ private fun WatchCard(watch: WatchUi, onOpenSetup: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(painterResource(R.drawable.ic_watch), contentDescription = null)
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(watchStatus(watch))
                 if (watch.isOtherWaiting) {
                     WarningText(stringResource(R.string.other_watch))
@@ -148,6 +148,7 @@ private fun WatchCard(watch: WatchUi, onOpenSetup: () -> Unit) {
                     )
                 }
             }
+            Icon(painterResource(R.drawable.ic_forward), contentDescription = null)
         }
     }
 }
@@ -167,12 +168,22 @@ private fun ListCard(list: ListUi, onOpen: () -> Unit) {
                 )
             }
             ListProgress(list)
-            list.resetTime?.let {
-                Text(stringResource(R.string.clears_daily, formatTime(it)), style = MaterialTheme.typography.bodyMedium)
-            }
+            list.reset?.let { Text(formatReset(it), style = MaterialTheme.typography.bodyMedium) }
+            WatchPlace(list)
             ListWarnings(list)
         }
     }
+}
+
+/** Tells where a list is on the watch if that is not the usual place. */
+@Composable
+private fun WatchPlace(list: ListUi) {
+    val text = when {
+        !list.isOnWatch -> R.string.only_on_phone
+        list.isShortcut -> R.string.opens_with_swipe
+        else -> return
+    }
+    Text(stringResource(text), style = MaterialTheme.typography.bodyMedium)
 }
 
 /** Tells how many items are checked, with a check mark once all are. */

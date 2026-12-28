@@ -21,8 +21,8 @@ android {
         applicationId = "net.quinnmchugh.checklists"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     signingConfigs {
@@ -77,6 +77,7 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.core.ktx)
     implementation(libs.coroutines.android)
+    implementation(libs.glance.appwidget)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.reorderable)

@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,15 +24,26 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import net.quinnmchugh.checklists.R
+import net.quinnmchugh.checklists.core.ItemHistory
 import net.quinnmchugh.checklists.core.ListDraft
 import net.quinnmchugh.checklists.core.SaveResult
 import net.quinnmchugh.checklists.sync.SyncProblem
 
-private enum class Page { LISTS, ORDER, WATCH_SETUP, LIST, LIST_SETTINGS }
+private enum class Page { LISTS, ORDER, WATCH_SETUP, LIST, LIST_SETTINGS, HISTORY }
 
-/** Shows the page that is open. Unsaved changes survive when Android closes the app in the background. */
+/** The pages that open from a list. */
+private val PAGES_OF_LIST = setOf(Page.LIST_SETTINGS, Page.HISTORY)
+
+/**
+ * Shows the page that is open. Unsaved changes survive when Android closes the app in the background.
+ *
+ * Args:
+ *   viewModel: Connects the screens to the rest of the app.
+ *   requestedList: A list to open because someone tapped a widget, or null.
+ *   onListOpened: Is called once that list is open.
+ */
 @Composable
-fun ChecklistScreens(viewModel: ChecklistViewModel) {
+fun ChecklistScreens(viewModel: ChecklistViewModel, requestedList: String? = null, onListOpened: () -> Unit = {}) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var page by rememberSaveable { mutableStateOf(Page.LISTS) }
@@ -51,10 +63,15 @@ fun ChecklistScreens(viewModel: ChecklistViewModel) {
         page = Page.LIST
     }
 
+    LaunchedEffect(requestedList) {
+        requestedList?.let(::open)
+        onListOpened()
+    }
+
     val list = state.lists.firstOrNull { it.name == openList }
     // A list can disappear while it is open, because someone deleted its file
-    val shownPage = if (list == null && (page == Page.LIST || page == Page.LIST_SETTINGS)) Page.LISTS else page
-    BackHandler(enabled = shownPage != Page.LISTS) { page = if (page == Page.LIST_SETTINGS) Page.LIST else Page.LISTS }
+    val shownPage = if (list == null && (page == Page.LIST || page in PAGES_OF_LIST)) Page.LISTS else page
+    BackHandler(enabled = shownPage != Page.LISTS) { page = if (page in PAGES_OF_LIST) Page.LIST else Page.LISTS }
 
     when {
         itemsDraft.value != null -> ItemsEditor(viewModel, itemsDraft, state.problem)
@@ -76,10 +93,15 @@ fun ChecklistScreens(viewModel: ChecklistViewModel) {
             shortcutList = state.lists.firstOrNull { it.isShortcut }?.name,
             problem = state.problem,
             onBack = { page = Page.LIST },
-            onResetTimeChange = { viewModel.setResetTime(list.name, it) },
+            onResetChange = { viewModel.setReset(list.name, it) },
             onWatchChange = { viewModel.setOnWatch(list.name, it) },
             onShortcutChange = { viewModel.setShortcut(if (it) list.name else null) },
         )
+        list != null && shownPage == Page.HISTORY -> {
+            var history by remember { mutableStateOf<List<ItemHistory>?>(null) }
+            LaunchedEffect(list.name) { history = viewModel.historyOf(list.name) }
+            HistoryScreen(list.name, history, state.problem, onBack = { page = Page.LIST })
+        }
         list != null && shownPage == Page.LIST -> ListScreen(
             list = list,
             fileNames = state.fileNames,
@@ -87,6 +109,8 @@ fun ChecklistScreens(viewModel: ChecklistViewModel) {
             actions = ListActions(
                 onBack = { page = Page.LISTS },
                 onCheckedChange = viewModel::setChecked,
+                onHidesCheckedChange = { viewModel.setHidesChecked(list.name, it) },
+                onOpenHistory = { page = Page.HISTORY },
                 onAdd = { viewModel.addItem(list.name, it) },
                 onUncheckAll = { viewModel.uncheckAll(list.name) },
                 onCheckAgain = { viewModel.checkAgain(list.name, it) },
@@ -141,7 +165,7 @@ fun ChecklistScreens(viewModel: ChecklistViewModel) {
 private fun ItemsEditor(viewModel: ChecklistViewModel, state: MutableState<ListDraft?>, problem: SyncProblem?) {
     val draft = state.value ?: return
     Saving(draft.list, problem, save = { viewModel.saveItems(draft, it) }, onClose = { state.value = null }) { status, save ->
-        EditItemsScreen(draft, status, onChange = { state.value = it }) {
+        EditItemsScreen(draft, status, onChange = { state.value = it }, onDiscard = { state.value = null }) {
             if (draft.isUnchanged) state.value = null else save()
         }
     }
@@ -151,7 +175,7 @@ private fun ItemsEditor(viewModel: ChecklistViewModel, state: MutableState<ListD
 private fun TextEditor(viewModel: ChecklistViewModel, state: MutableState<TextDraft?>, problem: SyncProblem?) {
     val draft = state.value ?: return
     Saving(draft.list, problem, save = { viewModel.saveText(draft, it) }, onClose = { state.value = null }) { status, save ->
-        EditTextScreen(draft, status, onChange = { state.value = it }) {
+        EditTextScreen(draft, status, onChange = { state.value = it }, onDiscard = { state.value = null }) {
             if (draft.text == draft.source) state.value = null else save()
         }
     }

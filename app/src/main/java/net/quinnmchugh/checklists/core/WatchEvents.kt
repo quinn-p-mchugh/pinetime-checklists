@@ -2,7 +2,6 @@ package net.quinnmchugh.checklists.core
 
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
 
 /**
  * The result of applying taps from the watch.
@@ -55,7 +54,7 @@ object WatchEvents {
             val list = lists[position.listIndex]
             val item = items[position.listIndex][position.itemIndex]
             val time = plausibleTime(event, now)
-            val endedDay = list.resetTime?.let { endedDayOf(it, time, now) }
+            val endedDay = list.reset?.let { endedDayOf(it, time, now) }
             if (endedDay != null) {
                 if (list.isFrozen(endedDay) || time < now.minusDays(MAX_CORRECTION_DAYS)) return@forEach
                 val completedAt = if (event.isChecked) time else null
@@ -82,8 +81,8 @@ object WatchEvents {
         ItemId.occurrences(items.map { it.text })[position.itemIndex]
 
     /** Returns the day of a tap if that day has ended, or null if it is still going on. */
-    private fun endedDayOf(reset: LocalTime, time: LocalDateTime, now: LocalDateTime): LocalDate? =
-        ResetSchedule.dayOf(reset, time).takeIf { it < ResetSchedule.dayOf(reset, now) }
+    private fun endedDayOf(reset: ResetSchedule, time: LocalDateTime, now: LocalDateTime): LocalDate? =
+        reset.dayOf(time).takeIf { it < reset.dayOf(now) }
 
     private fun plausibleTime(event: WatchEvent, now: LocalDateTime): LocalDateTime {
         val time = localTimeOf(event.time)

@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,8 +14,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import net.quinnmchugh.checklists.ChecklistApp
+import net.quinnmchugh.checklists.core.ItemHistory
 import net.quinnmchugh.checklists.core.ListDraft
 import net.quinnmchugh.checklists.core.ListOrder
+import net.quinnmchugh.checklists.core.ResetSchedule
 import net.quinnmchugh.checklists.core.SaveResult
 import net.quinnmchugh.checklists.data.DocumentFolder
 
@@ -70,10 +71,18 @@ class ChecklistViewModel(private val app: ChecklistApp) : ViewModel() {
         }
     }
 
-    /** Changes when a list clears, or stops it from clearing if the time is null. */
-    fun setResetTime(list: String, time: LocalTime?) {
-        background.launch { app.sync.setResetTime(list, time) }
+    /** Changes when a list clears, or stops it from clearing if the schedule is null. */
+    fun setReset(list: String, schedule: ResetSchedule?) {
+        background.launch { app.sync.setReset(list, schedule) }
     }
+
+    /** Hides or shows checked items. */
+    fun setHidesChecked(list: String, hidesChecked: Boolean) {
+        background.launch { app.sync.setHidesChecked(list, hidesChecked) }
+    }
+
+    /** Counts how often the items of a list were done. Returns null if that failed. */
+    suspend fun historyOf(list: String): List<ItemHistory>? = finish { app.sync.historyOf(list) }
 
     /** Unchecks all items. Returns what [checkAgain] needs to undo this. */
     suspend fun uncheckAll(list: String): Map<UInt, Long> = finish { app.sync.uncheckAll(list) }

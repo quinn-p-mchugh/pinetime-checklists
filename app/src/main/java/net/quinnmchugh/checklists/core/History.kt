@@ -57,6 +57,7 @@ object History {
     private const val ID_COLUMN = "item_id"
     private const val LIST = 1
     private const val ITEM = 2
+    private const val DONE = 3
     private const val LINE_BREAK = "\r\n"
     private val COLUMN_NAMES = COLUMNS.split(',')
     private val TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
@@ -65,6 +66,22 @@ object History {
     sealed interface Change {
         data class Append(val text: String) : Change
         data class Replace(val text: String) : Change
+    }
+
+    /** One item on one day, as the file has it. [itemId] is empty in rows from the first versions of the app. */
+    data class Row(val date: String, val item: String, val isDone: Boolean, val itemId: String)
+
+    /**
+     * Reads the rows of a list.
+     *
+     * Raises:
+     *   UnexpectedHistoryException: If the file has other columns.
+     */
+    fun rowsOf(text: String, list: String): List<Row> {
+        val table = tableOf(Csv.parse(text))
+        return table.rows.drop(1).filter { it.size >= COLUMN_NAMES.size && it[LIST] == list }.map { row ->
+            Row(row[0], row[ITEM], row[DONE].equals("TRUE", ignoreCase = true), table.idOf(row))
+        }
     }
 
     /** Identifies a row by its names. The occurrence tells apart items with the same text in one list. */

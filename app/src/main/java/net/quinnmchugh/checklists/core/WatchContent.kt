@@ -47,7 +47,10 @@ class WatchContent private constructor(val bytes: ByteArray, val items: List<Ite
         private const val NO_RESET = 0xFFFF
 
         /** Marks the first item of the list that a swipe on the watch face opens. */
-        private const val SHORTCUT_FLAG: Byte = 1
+        private const val SHORTCUT_FLAG = 1
+
+        /** Above it, one bit for each day on which the list does not clear. */
+        private const val SKIPPED_DAYS_SHIFT = 1
 
         /**
          * Encodes the lists that fit on the watch.
@@ -69,7 +72,9 @@ class WatchContent private constructor(val bytes: ByteArray, val items: List<Ite
             val items = watchLists.flatMapIndexed { index, list ->
                 list.itemIds().take(textsByList[index].size).mapIndexed { itemIndex, id -> Item(id, places[index], itemIndex) }
             }
-            val shortcutPlace = lists.indexOfFirst { it.name == shortcut }
+            val flags = lists.map { list ->
+                (if (list.name == shortcut) SHORTCUT_FLAG else 0) or (list.skippedDays shl SKIPPED_DAYS_SHIFT)
+            }
             val itemCounts = textsByList.map { it.size }
             val texts = textsByList.flatten()
 
@@ -78,7 +83,7 @@ class WatchContent private constructor(val bytes: ByteArray, val items: List<Ite
             val buffer = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
             buffer.put(FORMAT).put(watchLists.size.toByte()).putShort(items.size.toShort())
             writeLists(buffer, watchLists, names, itemCounts, textStart)
-            writeItems(buffer, items, texts, textStart + names.sumOf { it.length }, shortcutPlace)
+            writeItems(buffer, items, texts, textStart + names.sumOf { it.length }, flags)
             (names + texts).forEach { buffer.put(it.toByteArray(Charsets.US_ASCII)) }
             return WatchContent(buffer.array(), items, places.zip(itemCounts).toMap())
         }
@@ -111,12 +116,12 @@ class WatchContent private constructor(val bytes: ByteArray, val items: List<Ite
             items: List<Item>,
             texts: List<String>,
             textStart: Int,
-            shortcutPlace: Int,
+            flags: List<Int>,
         ) {
             var textPosition = textStart
             items.zip(texts).forEach { (item, text) ->
                 buffer.putInt(item.id.toInt()).putShort(textPosition.toShort()).put(text.length.toByte())
-                buffer.put(if (item.listIndex == shortcutPlace && item.itemIndex == 0) SHORTCUT_FLAG else 0)
+                buffer.put(if (item.itemIndex == 0) flags[item.listIndex].toByte() else 0)
                 textPosition += text.length
             }
         }

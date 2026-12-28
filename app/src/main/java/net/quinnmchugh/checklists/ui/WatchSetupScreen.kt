@@ -48,7 +48,7 @@ fun WatchSetupScreen(watch: WatchUi, gadgetbridge: Intent?, onUseOtherWatch: () 
     val context = LocalContext.current
     Scaffold(topBar = { BackTopBar(stringResource(R.string.watch), onBack) }) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).readableWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(watchStatus(watch), style = MaterialTheme.typography.titleMedium)

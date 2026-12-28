@@ -59,7 +59,7 @@ fun OrderScreen(lists: List<String>, order: ListOrder, onChange: (ListOrder) -> 
     }
 
     Scaffold(topBar = { BackTopBar(stringResource(R.string.list_order), onBack) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Column(Modifier.fillMaxSize().padding(padding).readableWidth()) {
             Text(
                 stringResource(R.string.order_on_watch),
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

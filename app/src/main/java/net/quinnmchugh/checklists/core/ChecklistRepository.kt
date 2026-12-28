@@ -1,7 +1,6 @@
 package net.quinnmchugh.checklists.core
 
 import java.time.LocalDateTime
-import java.time.LocalTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -66,6 +65,8 @@ interface StateStorage {
  * @property shortcutList The list that opens with a swipe on the watch face, or null for all lists.
  * @property unreadableFiles The files that are not valid text.
  * @property invalidResets The lists whose `reset` line is not a time.
+ * @property widgetLists The list that each widget shows. See [ChecklistState.widgetLists].
+ * @property isLoaded Whether the app has read the files since it started.
  * @property watch What the app knows about the watch.
  * @property watchContent What the watch should have.
  */
@@ -76,6 +77,8 @@ data class ChecklistOverview(
     val shortcutList: String? = null,
     val unreadableFiles: List<String> = emptyList(),
     val invalidResets: Set<String> = emptySet(),
+    val widgetLists: Map<Int, String> = emptyMap(),
+    val isLoaded: Boolean = false,
     val watch: WatchState = WatchState(),
     val watchContent: WatchContent = WatchContent.of(emptyList()),
 )
@@ -140,15 +143,15 @@ class ChecklistRepository(
      *
      * Args:
      *   list: The name of the list.
-     *   time: The time of day, or null to never clear it.
+     *   schedule: The time and days, or null to never clear it.
      */
-    suspend fun setResetTime(list: String, time: LocalTime?) {
+    suspend fun setReset(list: String, schedule: ResetSchedule?) {
         mutex.withLock {
             val current = folder() ?: return@withLock
             // The file may have been renamed or deleted since the screen showed it
             if (readFiles(current).lists.none { it.name == list }) return@withLock
             val text = current.read(list) ?: return@withLock
-            replaceText(current, list, text, ChecklistDocument(text).withResetTime(time).source)
+            replaceText(current, list, text, ChecklistDocument(text).withReset(schedule).source)
             readFiles(current, changed = list)
         }
     }
@@ -294,6 +297,25 @@ class ChecklistRepository(
         state.copy(lists = state.lists.map { if (it.name == list) it.copy(isOnWatch = isOnWatch) else it })
     }
 
+    /** Shows or hides checked items on the phone. */
+    suspend fun setHidesChecked(list: String, hidesChecked: Boolean) = changeState { state ->
+        state.copy(lists = state.lists.map { if (it.name == list) it.copy(hidesChecked = hidesChecked) else it })
+    }
+
+    /** Chooses the list that a widget shows. */
+    suspend fun setWidgetList(widget: Int, list: String) =
+        changeState { it.copy(widgetLists = it.widgetLists + (widget to list)) }
+
+    /** Forgets widgets that were removed. */
+    suspend fun forgetWidgets(widgets: Set<Int>) = changeState { it.copy(widgetLists = it.widgetLists - widgets) }
+
+    /** Counts how often the items of a list were done in the last days, in the order of the list. */
+    suspend fun historyOf(list: String): List<ItemHistory> = mutex.withLock {
+        val current = folder() ?: return@withLock emptyList()
+        val found = readFiles(current).lists.firstOrNull { it.name == list } ?: return@withLock emptyList()
+        HistorySummary.of(found, current.readHistory().orEmpty(), clock())
+    }
+
     private suspend fun changeState(change: (ChecklistState) -> ChecklistState) = mutex.withLock {
         val current = folder() ?: return@withLock
         readFiles(current)
@@ -435,7 +457,7 @@ class ChecklistRepository(
         val modifiedAt = files.associate { it.name to it.modifiedAt }
         val marked = readable.filter { (name, document) ->
             val isQuiet = modifiedAt[name]?.let { it <= now.minusSeconds(QUIET_SECONDS) } ?: true
-            document.resetTime != null && (name == changed || isQuiet)
+            document.reset != null && (name == changed || isQuiet)
         }.keys
         val withMarkers = ItemMarkers.assign(readable, previous, marked)
         // A list that has lost its last item stays, so that new ones can be added
@@ -489,6 +511,7 @@ class ChecklistRepository(
         lists = lists.map { if (it.name == old) it.copy(name = new) else it },
         order = order.renamed(old, new),
         shortcutList = if (shortcutList == old) new else shortcutList,
+        widgetLists = widgetLists.mapValues { (_, list) -> if (list == old) new else list },
     )
 
     private fun saveHistory(
@@ -537,6 +560,8 @@ class ChecklistRepository(
             lists = lists,
             order = newState.order,
             shortcutList = newState.shortcutList,
+            widgetLists = newState.widgetLists,
+            isLoaded = true,
             watch = newState.watch,
             watchContent = contentOf(newState),
         )

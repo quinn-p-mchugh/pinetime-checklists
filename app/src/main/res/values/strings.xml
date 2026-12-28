@@ -16,6 +16,11 @@
     <string name="no_lists_example" translatable="false">- [ ] Water the plants\n- [ ] Pack lunch</string>
     <string name="progress" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
     <string name="clears_daily">Clears daily at %1$s</string>
+    <!-- For example: Clears at 4:00 AM on Mon, Tue -->
+    <string name="clears_on">Clears at %1$s on %2$s</string>
+    <string name="every_day">Every day</string>
+    <string name="only_on_phone">Only on the phone</string>
+    <string name="opens_with_swipe">Opens with a swipe on the watch face</string>
     <string name="check_again">Check files again</string>
 
     <string name="no_items">No items yet</string>
@@ -57,6 +62,14 @@
     <string name="uncheck_all">Uncheck all</string>
     <string name="unchecked_all">All items are unchecked</string>
     <string name="undo">Undo</string>
+    <string name="checked_name">Checked: %1$s</string>
+    <string name="hide_checked">Hide checked items</string>
+    <string name="show_checked">Show checked items</string>
+    <string name="show">Show</string>
+    <plurals name="hidden_items">
+        <item quantity="one">%1$d checked item is hidden</item>
+        <item quantity="other">%1$d checked items are hidden</item>
+    </plurals>
     <string name="list_settings">List settings</string>
     <string name="settings_of">Settings: %1$s</string>
     <string name="delete">Delete</string>
@@ -67,8 +80,27 @@
     <string name="show_on_watch_on">This list is on the phone and the watch</string>
     <string name="show_on_watch_off">This list is only on the phone</string>
     <string name="shortcut">Open from the watch face</string>
-    <string name="shortcut_explanation">Swipe left on the watch face to open this list. This needs watch firmware 1.4 or newer.</string>
+    <string name="shortcut_explanation">Swipe left on the watch face to open this list. Only one list can do this.</string>
     <string name="shortcut_other">Right now that opens \"%1$s\".</string>
+
+    <!-- History -->
+    <string name="history">History</string>
+    <string name="history_of">History: %1$s</string>
+    <string name="history_explanation">How often each item was done, up to the last time the list cleared. Days before an item existed do not count.</string>
+    <string name="history_empty">Nothing here yet. The first day appears after the list clears.</string>
+    <string name="last_week">Last 7 days</string>
+    <string name="last_month">Last 30 days</string>
+    <string name="done_days" tools:ignore="PluralsCandidate">%1$d of %2$d</string>
+    <string name="no_days">No days yet</string>
+
+    <!-- Widget -->
+    <string name="widget_description">Check off the items of one list on your home screen</string>
+    <string name="widget_choose">Which list should the widget show?</string>
+    <string name="widget_gone">This list is not there anymore. Hold the widget to choose another one, or tap to open the app.</string>
+    <string name="widget_no_lists">There are no lists yet. Open the Checklists app to make one.</string>
+    <string name="widget_preview_first">Stretch</string>
+    <string name="widget_preview_second">Water the plants</string>
+    <string name="widget_all_done">All done</string>
 
     <!-- Editing -->
     <string name="add">Add</string>
@@ -81,6 +113,11 @@
     <string name="markdown_text">Markdown text of the file</string>
     <string name="done">Done</string>
     <string name="delete_name">Delete %1$s</string>
+    <string name="deleted_name">Deleted: %1$s</string>
+    <string name="discard_changes">Discard changes</string>
+    <string name="discard_title">Discard your changes?</string>
+    <string name="discard_text">The list goes back to how it was before you started editing.</string>
+    <string name="discard">Discard</string>
     <plurals name="delete_emptied_title">
         <item quantity="one">Delete the item without text?</item>
         <item quantity="other">Delete %1$d items without text?</item>
@@ -91,12 +128,15 @@
     <string name="keep_other">Keep the other version</string>
     <string name="not_saved">This could not be saved. The storage of the folder may not allow it.</string>
 
-    <!-- Daily clearing -->
-    <string name="clear_daily">Clear every day</string>
-    <string name="clear_daily_off">Checks stay until you remove them</string>
-    <string name="clear_daily_on">Each day\'s results go to %1$s</string>
+    <!-- Clearing -->
+    <string name="clear">Clear automatically</string>
+    <string name="clear_off">Checks stay until you remove them</string>
+    <string name="clear_on">Each day\'s results go to %1$s</string>
     <string name="clear_time">Clear at</string>
     <string name="set_time">Set time</string>
+    <string name="clear_days">Clear on</string>
+    <string name="clear_days_explanation">On the other days, checks stay.</string>
+    <string name="set_days">Set days</string>
     <string name="cancel">Cancel</string>
 
     <!-- Problems -->
@@ -105,7 +145,7 @@
     <string name="history_columns">Changes are not saved, because the first line of %1$s is different. It must start with: %2$s</string>
     <string name="history_encoding">Changes are not saved, because %1$s is not a UTF-8 text file. Save it again as UTF-8, or rename it so that the app starts a new one.</string>
     <string name="unreadable_file">\"%1$s\" is not a UTF-8 text file, so it is not shown</string>
-    <string name="invalid_reset">The reset time in this file is not valid, so the list does not clear. Write it like this: reset: \"04:00\"</string>
+    <string name="invalid_reset">The reset time or days in this file are not valid, so the list does not clear. Write them like this: reset: \"04:00\" and reset_days: [mon, tue]</string>
     <string name="list_not_on_watch" tools:ignore="PluralsCandidate">Not on the watch, which holds %1$d lists</string>
     <plurals name="items_not_on_watch">
         <item quantity="one">%1$d item does not fit on the watch. It holds %2$d for each list and %3$,d in all, or fewer if they are long.</item>

@@ -22,6 +22,8 @@ reset: "04:00"
 ```
 
 - `reset` clears the list every day at that time. Leave it out, and the list never clears.
+- `reset_days: [mon, tue, wed, thu, fri]` below it clears the list only on those days. On the other days, checks stay.
+- Headings and nested items show up in the app as in the file. The watch shows all items one below the other.
 - As long as you do not edit a list in the app, the app changes only the marks in the checkboxes, and adds item IDs (see below).
 - Each item in a list that clears every day gets a short ID at the end of its line, like `- [ ] Stretch ^0k3f9a2`. With it, an item keeps its history when you rename or move it, here or in another app. The app and the watch hide the ID. It has the form of an [Obsidian block identifier](https://obsidian.md/help/links), so Obsidian hides it in reading view too. If you delete an ID, the app makes a new one.
 - The app waits until a file has not changed for a minute before it adds IDs, so that it does not interrupt you in another app.
@@ -33,14 +35,23 @@ The watch holds 40 lists, 100 items per list, 1,400 items in all, and 100 charac
 ## Make and edit lists
 
 - **New list** asks for a name and makes a file with that name. Press Enter after each item to go on with the next one. Paste several lines to make several items.
-- The pencil in an open list edits all items: rename, move, or delete them. Going back saves, like **Done**. **Add item** at the bottom adds one without opening the editor.
-- The menu of a list has **Uncheck all**, **List settings**, **Rename**, **Edit as text**, and **Delete list**. The app asks before it deletes a list or an item.
-- **Edit as text** shows the whole file. Use it for headings, notes, and nested items.
+- The pencil in an open list edits all items: rename, move, or delete them. An item moves with everything nested below it, and stays under its heading. **Undo** brings a deleted item back. Going back saves, like **Done**. To leave without saving, choose **Discard changes** in the menu. **Add item** at the bottom adds one without opening the editor.
+- The menu of a list has **Uncheck all**, **Hide checked items**, **History**, **List settings**, **Rename**, **Edit as text**, and **Delete list**. The app asks before it deletes a list, because that cannot be undone.
+- **Hide checked items** is a choice for each list, on the phone and in widgets. The watch still shows all items.
+- **Edit as text** shows the whole file. Use it to add headings, notes, and nested items.
 - If another app changes a file while you edit it, the app asks which version to keep.
 - The lines at the top right of the overview open the **List order**: A to Z, or your own order. The watch uses the same order.
-- In **List settings** you can take a list off the watch, or choose it to open with a swipe to the left on the watch face. The swipe needs version 1.4 or newer of the watch firmware.
+- In **List settings** you can choose when the list clears.
+- There you can also take a list off the watch, or choose it to open with a swipe to the left on the watch face. Only one list can have the swipe.
+
+## Widget
+
+Hold an empty place on your home screen, choose **Widgets**, then **Checklists**, and pick a list. Tap an item to check it, or the title to open the list in the app. Each widget shows one list, and you can add several. To show another list, hold the widget and open its settings. Android 11 and older cannot do that, so remove the widget there and add it again.
 
 ## History
+
+**History** in the menu of a list shows how often each item was done in the last 7 and 30 days.
+
 
 When a list clears, the app adds that day to `checklist-history.csv` in the same folder, with one row for each item:
 
@@ -50,7 +61,7 @@ date,list,item,done,completed_at,item_id
 2026-03-02,Morning routine,Water the plants,FALSE,,1b7xq04
 ```
 
-- A day runs from one reset to the next, so with a reset at 04:00, a check at 01:00 counts for the day before.
+- A day runs from one reset to the next, so with a reset at 04:00, a check at 01:00 counts for the day before. If a list does not clear on the weekend, Friday lasts until Monday.
 - If the watch was out of reach when the list cleared, its checks correct the rows of that day later.
 - If the watch reports a check more than 14 days late, the history stays as it is.
 - When you change the clear time, days that already ended keep their rows. If you move the time later, the part of the day between the old and the new time is not recorded.
@@ -106,5 +117,6 @@ To sign releases, put the key and a `keystore.properties` file with `storeFile`,
 | `data` | The folder, the settings, and the app's saved state |
 | `sync` | Gadgetbridge, background work, and the link between them and `core` |
 | `ui` | The screens |
+| `widget` | The home screen widget, made with [Jetpack Glance](https://developer.android.com/develop/ui/compose/glance) |
 
 The firmware's [ChecklistService.md](https://github.com/quinn-p-mchugh/InfiniTime/blob/claude/checklists/doc/ChecklistService.md) describes the protocol.

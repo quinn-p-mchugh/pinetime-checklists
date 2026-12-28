@@ -43,7 +43,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -58,6 +60,7 @@ import net.quinnmchugh.checklists.sync.SyncProblem
  * What the person can do with an open list.
  *
  * @property onCheckedChange Checks or unchecks an item.
+ * @property onHidesCheckedChange Hides or shows checked items.
  * @property onAdd Adds an item. Returns whether that worked.
  * @property onUncheckAll Unchecks all items. Returns what [onCheckAgain] needs to undo this.
  * @property onRename Renames the list. Returns whether that worked.
@@ -66,6 +69,8 @@ import net.quinnmchugh.checklists.sync.SyncProblem
 class ListActions(
     val onBack: () -> Unit = {},
     val onCheckedChange: (ItemKey, Boolean) -> Unit = { _, _ -> },
+    val onHidesCheckedChange: (Boolean) -> Unit = {},
+    val onOpenHistory: () -> Unit = {},
     val onAdd: suspend (String) -> Boolean = { true },
     val onUncheckAll: suspend () -> Map<UInt, Long> = { emptyMap() },
     val onCheckAgain: (Map<UInt, Long>) -> Unit = {},
@@ -98,6 +103,8 @@ fun ListScreen(list: ListUi, fileNames: List<String>, problem: SyncProblem?, act
     val notSaved = stringResource(R.string.not_saved)
     val unchecked = stringResource(R.string.unchecked_all)
     val undo = stringResource(R.string.undo)
+    val resources = LocalResources.current
+    val rows = list.rows
 
     fun add(text: String, onAdded: () -> Unit = {}) {
         newItem = ""
@@ -111,6 +118,17 @@ fun ListScreen(list: ListUi, fileNames: List<String>, problem: SyncProblem?, act
                 newItem = newItem.ifEmpty { text }
                 snackbar.showSnackbar(notSaved)
             }
+        }
+    }
+
+    fun check(item: ItemUi, isChecked: Boolean) {
+        actions.onCheckedChange(item.key, isChecked)
+        if (!isChecked || !list.hidesChecked) return
+        // The item disappears, so a slip of the finger would be hard to correct
+        snackbar.currentSnackbarData?.dismiss()
+        scope.launch {
+            val result = snackbar.showSnackbar(resources.getString(R.string.checked_name, item.text), undo)
+            if (result == SnackbarResult.ActionPerformed) actions.onCheckedChange(item.key, false)
         }
     }
 
@@ -132,16 +150,19 @@ fun ListScreen(list: ListUi, fileNames: List<String>, problem: SyncProblem?, act
     fun leave() = add(newItem, actions.onBack)
 
     BackHandler(onBack = ::leave)
-    LaunchedEffect(addedItems) { if (addedItems > 0) scroll.animateScrollToItem(list.items.size) }
+    LaunchedEffect(addedItems) { if (addedItems > 0) scroll.animateScrollToItem(rows.size) }
     Scaffold(
         topBar = {
             BackTopBar(list.name, ::leave) {
                 IconButton(onClick = { add(newItem, actions.onEdit) }) {
                     Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.edit_items))
                 }
-                ListMenu(
+                OverflowMenu(
                     listOfNotNull(
                         (R.string.uncheck_all to ::uncheckAll).takeIf { list.checkedCount > 0 },
+                        (if (list.hidesChecked) R.string.show_checked else R.string.hide_checked) to
+                            { actions.onHidesCheckedChange(!list.hidesChecked) },
+                        (R.string.history to actions.onOpenHistory).takeIf { list.reset != null },
                         R.string.list_settings to actions.onOpenSettings,
                         R.string.rename to { dialog = ListDialog.RENAME },
                         R.string.edit_as_text to { add(newItem, actions.onEditText) },
@@ -152,13 +173,18 @@ fun ListScreen(list: ListUi, fileNames: List<String>, problem: SyncProblem?, act
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().readableWidth()) {
             ProblemBanner(problem)
             LazyColumn(Modifier.weight(1f), scroll, PaddingValues(vertical = 8.dp)) {
                 item { ListProgress(list, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
-                items(list.items, key = { it.key.id.toInt() }) { item ->
-                    ItemRow(item, onCheckedChange = { actions.onCheckedChange(item.key, it) })
+                items(rows, key = ::keyOf) { row ->
+                    when (row) {
+                        is ListRow.Heading -> SectionHeading(row.text)
+                        is ListRow.Item -> ItemRow(row.item, onCheckedChange = { check(row.item, it) })
+                    }
                 }
+                val hiddenCount = list.items.size - list.shownItems.size
+                if (hiddenCount > 0) item { HiddenItems(hiddenCount) { actions.onHidesCheckedChange(false) } }
             }
             NewItemField(newItem, onChange = { newItem = it }, onAdd = ::add)
         }
@@ -169,7 +195,7 @@ fun ListScreen(list: ListUi, fileNames: List<String>, problem: SyncProblem?, act
             texts = NameDialogTexts(
                 title = stringResource(R.string.rename_title),
                 confirm = stringResource(R.string.rename),
-                note = stringResource(R.string.rename_note, History.FILE_NAME).takeIf { list.resetTime != null },
+                note = stringResource(R.string.rename_note, History.FILE_NAME).takeIf { list.reset != null },
             ),
             initial = list.name,
             taken = fileNames - list.name,
@@ -186,22 +212,25 @@ fun ListScreen(list: ListUi, fileNames: List<String>, problem: SyncProblem?, act
     }
 }
 
+/** Returns what identifies a row while the list changes. */
+private fun keyOf(row: ListRow): String = when (row) {
+    is ListRow.Heading -> "heading ${row.first.id}"
+    is ListRow.Item -> "item ${row.item.key.id}"
+}
+
+/** Tells that items are missing on the screen, so that nobody takes them for lost. */
 @Composable
-private fun ListMenu(entries: List<Pair<Int, () -> Unit>>) {
-    var isOpen by remember { mutableStateOf(false) }
-    IconButton(onClick = { isOpen = true }) {
-        Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.more))
-    }
-    DropdownMenu(isOpen, onDismissRequest = { isOpen = false }) {
-        entries.forEach { (@StringRes label, action) ->
-            DropdownMenuItem(
-                text = { Text(stringResource(label)) },
-                onClick = {
-                    isOpen = false
-                    action()
-                },
-            )
-        }
+private fun HiddenItems(count: Int, onShow: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            pluralStringResource(R.plurals.hidden_items, count, count),
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        TextButton(onClick = onShow) { Text(stringResource(R.string.show)) }
     }
 }
 
@@ -237,7 +266,7 @@ private fun ItemRow(item: ItemUi, onCheckedChange: (Boolean) -> Unit) {
             .fillMaxWidth()
             .toggleable(item.isChecked, role = Role.Checkbox, onValueChange = onCheckedChange)
             .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(start = 16.dp + indentOf(item.depth), top = 8.dp, end = 16.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

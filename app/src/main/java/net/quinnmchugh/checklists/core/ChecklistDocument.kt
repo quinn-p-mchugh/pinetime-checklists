@@ -1,5 +1,6 @@
 package net.quinnmchugh.checklists.core
 
+import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -13,6 +14,9 @@ import java.time.format.DateTimeFormatter
  *   [Obsidian](https://obsidian.md/help/links) uses the same form.
  * @property textRange Where the text is in the file's text.
  * @property contentEnd Where the marker ends in the file's text, or the text if there is no marker.
+ * @property depth How many items this one is nested in.
+ * @property section Counts the headings before the item. Items with the same number are under the same heading.
+ * @property heading The heading of the section, or null if there is none.
  */
 data class DocumentItem(
     val text: String,
@@ -21,6 +25,9 @@ data class DocumentItem(
     val marker: String?,
     val textRange: IntRange,
     val contentEnd: Int,
+    val depth: Int,
+    val section: Int,
+    val heading: String?,
 )
 
 /**
@@ -37,11 +44,11 @@ class ChecklistDocument(val source: String) {
     /** The checkbox lines, in the order of the file. */
     val items: List<DocumentItem> = findItems()
 
-    /** When the list clears every day, or null if it never clears. */
-    val resetTime: LocalTime? = findResetLine()?.let { parseTime(resetValue(it.text)) }
+    /** When the list clears, or null if it never clears. */
+    val reset: ResetSchedule? = readReset()
 
-    /** Whether the file has a `reset` line that is not a time. */
-    val hasInvalidReset: Boolean = findResetLine() != null && resetTime == null
+    /** Whether the file has a `reset` or `reset_days` line that the app does not understand. */
+    val hasInvalidReset: Boolean = reset == null && findProperty(RESET_KEY) != null
 
     /**
      * Checks and unchecks items.
@@ -97,19 +104,27 @@ class ChecklistDocument(val source: String) {
      * Changes when the list clears.
      *
      * Args:
-     *   time: The time of day, or null to never clear the list.
+     *   schedule: The time and days, or null to never clear the list.
      *
      * Returns:
      *   The changed document.
      */
-    fun withResetTime(time: LocalTime?): ChecklistDocument {
-        val existing = findResetLine()
-        val newLine = time?.let { "$RESET_KEY: \"${it.format(TIME_FORMAT)}\"" }
+    fun withReset(schedule: ResetSchedule?): ChecklistDocument {
+        val days = schedule?.days?.takeIf { it != ResetSchedule.EVERY_DAY }
+        val dayNames = days?.sorted()?.joinToString(", ", "[", "]") { nameOf(it) }
+        return withProperty(RESET_KEY, schedule?.let { "\"${it.time.format(TIME_FORMAT)}\"" }).withProperty(DAYS_KEY, dayNames)
+    }
+
+    /** Changes a value in the front matter. Removes it if the value is null. */
+    private fun withProperty(key: String, value: String?): ChecklistDocument {
+        val existing = findProperty(key)
+        val newLine = value?.let { "$key: $it" }
         val lineBreak = if (source.contains("\r\n")) "\r\n" else "\n"
         val byteOrderMark = if (source.startsWith(BYTE_ORDER_MARK)) BYTE_ORDER_MARK else ""
         val changed = when {
-            existing != null && newLine != null -> source.replaceRange(existing.start, existing.end, newLine)
-            existing != null -> withoutLine(existing)
+            existing != null && newLine != null ->
+                source.replaceRange(existing.first().start, existing.last().end, newLine)
+            existing != null -> withoutLines(existing)
             newLine == null -> source
             frontMatter != null -> source.replaceRange(frontMatter.end, frontMatter.end, newLine + lineBreak)
             else -> byteOrderMark + listOf(DELIMITER, newLine, DELIMITER, "").joinToString(lineBreak) +
@@ -118,21 +133,41 @@ class ChecklistDocument(val source: String) {
         return ChecklistDocument(changed)
     }
 
-    /** Removes a front matter line, and the whole front matter if nothing else is in it. */
-    private fun withoutLine(line: Line): String {
+    /** Removes front matter lines, and the whole front matter if nothing else is in it. */
+    private fun withoutLines(removed: List<Line>): String {
         val block = checkNotNull(frontMatter)
-        val isOnlyLine = block.lines.all { it === line || it.text.isBlank() }
-        return if (isOnlyLine) {
+        val isAll = block.lines.all { it in removed || it.text.isBlank() }
+        return if (isAll) {
             source.removeRange(block.start, block.endOfClosingLine)
         } else {
-            source.removeRange(line.start, line.endWithBreak)
+            source.removeRange(removed.first().start, removed.last().endWithBreak)
         }
     }
 
-    private fun findResetLine(): Line? = frontMatter?.lines?.firstOrNull { RESET_LINE.matches(it.text) }
+    /** Finds the line of a front matter value, and the lines of a list below it like "  - mon". */
+    private fun findProperty(key: String): List<Line>? {
+        val all = frontMatter?.lines ?: return null
+        val line = Regex("""$key\s*:.*""")
+        val index = all.indexOfFirst { line.matches(it.text) }
+        if (index < 0) return null
+        val hasList = valueOf(all[index].text).isEmpty()
+        return listOf(all[index]) + if (hasList) all.drop(index + 1).takeWhile { LIST_ENTRY.matches(it.text) } else emptyList()
+    }
+
+    private fun readReset(): ResetSchedule? {
+        val time = findProperty(RESET_KEY)?.let { parseTime(valueOf(it.first().text)) } ?: return null
+        val lines = findProperty(DAYS_KEY) ?: return ResetSchedule(time)
+        val names = valueOf(lines.first().text).trim('[', ']').split(',') +
+            lines.drop(1).map { it.text.trim().removePrefix("-") }
+        val filled = names.map { it.trim().trim('"', '\'') }.filter { it.isNotEmpty() }
+        if (filled.isEmpty()) return ResetSchedule(time)
+        val days = filled.map { name -> DayOfWeek.entries.firstOrNull { name.lowercase().startsWith(nameOf(it)) } }
+        return if (null in days) null else ResetSchedule(time, days.filterNotNull().toSet())
+    }
 
     private fun findItems(): List<DocumentItem> {
         val bodyStart = frontMatter?.endOfClosingLine ?: 0
+        val outline = Outline()
         var openFence: String? = null
         return lines.filter { it.start >= bodyStart }.mapNotNull { line ->
             val fence = FENCE.find(line.text)?.groupValues?.get(1)
@@ -146,17 +181,50 @@ class ChecklistDocument(val source: String) {
                     openFence = fence
                     null
                 }
-                else -> parseItem(line)
+                else -> parseItem(line, outline)
             }
         }
     }
 
-    private fun parseItem(line: Line): DocumentItem? {
-        val match = ITEM.matchEntire(line.text) ?: return null
+    /** Keeps track of the heading and the items around the current line. */
+    private class Outline {
+        private val indents = ArrayDeque<Int>()
+        var section = 0
+            private set
+        var heading: String? = null
+            private set
+
+        /** Takes a line into account that is not an item. */
+        fun addText(line: String) {
+            if (line.isBlank()) return
+            leave(line)
+            val title = HEADING.matchEntire(line)?.groupValues?.get(1) ?: return
+            section++
+            heading = title.ifEmpty { null }
+        }
+
+        /** Takes an item into account. Returns how deep it is nested. */
+        fun addItem(line: String): Int {
+            leave(line)
+            return indents.size.also { indents += indentOf(line) }
+        }
+
+        private fun leave(line: String) {
+            while (indents.isNotEmpty() && indents.last() >= indentOf(line)) indents.removeLast()
+        }
+
+        private fun indentOf(line: String): Int = line.indexOfFirst { it != ' ' && it != '\t' }
+    }
+
+    private fun parseItem(line: Line, outline: Outline): DocumentItem? {
+        val match = ITEM.matchEntire(line.text)
+        val content = match?.groups?.get(2)
+        val trimmed = content?.value?.trim().orEmpty()
+        if (match == null || content == null || trimmed.isEmpty()) {
+            outline.addText(line.text)
+            return null
+        }
         val mark = checkNotNull(match.groups[1])
-        val content = checkNotNull(match.groups[2])
-        val trimmed = content.value.trim()
-        if (trimmed.isEmpty()) return null
         val markerMatch = MARKER.find(trimmed)
         val text = trimmed.substring(0, markerMatch?.range?.first ?: trimmed.length)
         val textStart = line.start + content.range.first + content.value.indexOf(trimmed)
@@ -167,6 +235,9 @@ class ChecklistDocument(val source: String) {
             marker = markerMatch?.groupValues?.get(1),
             textRange = textStart until textStart + text.length,
             contentEnd = textStart + trimmed.length,
+            depth = outline.addItem(line.text),
+            section = outline.section,
+            heading = outline.heading,
         )
     }
 
@@ -180,13 +251,15 @@ class ChecklistDocument(val source: String) {
 
     companion object {
         private const val RESET_KEY = "reset"
+        private const val DAYS_KEY = "reset_days"
         private const val DELIMITER = "---"
         private const val BYTE_ORDER_MARK = "\uFEFF"
         private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm")
         private val ITEM = Regex("""\s*(?:[-*+]|\d{1,9}[.)])\s+\[([ xX])]\s+(.*)""")
         private val MARKER = Regex("""(?<=\S)\s+\^([A-Za-z0-9-]+)$""")
         private val FENCE = Regex("""^\s*(`{3,}|~{3,})""")
-        private val RESET_LINE = Regex("""$RESET_KEY\s*:.*""")
+        private val HEADING = Regex("""\s{0,3}#{1,6}(?:\s+(.*?))?(?:\s+#+)?\s*""")
+        private val LIST_ENTRY = Regex("""\s*-\s+.*""")
         private val TIME = Regex("""(\d{1,2}):(\d{2})""")
 
         private fun splitLines(source: String): List<Line> {
@@ -216,8 +289,11 @@ class ChecklistDocument(val source: String) {
             return trimmed.length >= openFence.length && trimmed.all { it == openFence.first() }
         }
 
-        private fun resetValue(line: String): String =
+        private fun valueOf(line: String): String =
             line.substringAfter(':').substringBefore(" #").trim().trim('"', '\'').trim()
+
+        /** Returns the short name that the file uses for a day, like "mon". */
+        private fun nameOf(day: DayOfWeek): String = day.name.take(3).lowercase()
 
         private fun parseTime(value: String): LocalTime? {
             val (hour, minute) = TIME.matchEntire(value)?.destructured ?: return null

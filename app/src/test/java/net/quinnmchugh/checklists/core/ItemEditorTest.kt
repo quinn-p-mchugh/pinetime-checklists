@@ -9,11 +9,17 @@ class ItemEditorTest {
     /** Applies edits to a file. A number keeps an item, a pair renames it, and a text adds a new one. */
     private fun edit(source: String, vararg edits: Any): String {
         val document = ChecklistDocument(source)
-        val items = edits.map { edit ->
+        fun depthOf(edit: Any?) = (edit as? Int ?: (edit as? Pair<*, *>)?.first as? Int)?.let { document.items[it].depth }
+        val items = edits.mapIndexed { place, edit ->
             when (edit) {
-                is Int -> EditedItem(edit, document.items[edit].text)
-                is Pair<*, *> -> EditedItem(edit.first as Int, edit.second as String)
-                else -> EditedItem(null, edit as String)
+                is Int -> EditedItem(edit, document.items[edit].text, document.items[edit].depth)
+                is Pair<*, *> -> EditedItem(edit.first as Int, edit.second as String, document.items[edit.first as Int].depth)
+                // On the level of its neighbors, like in the app
+                else -> EditedItem(
+                    null,
+                    edit as String,
+                    maxOf(depthOf(edits.getOrNull(place - 1)) ?: 0, depthOf(edits.getOrNull(place + 1)) ?: 0),
+                )
             }
         }
         return ItemEditor(document).apply(items).source
@@ -66,8 +72,41 @@ class ItemEditorTest {
     fun `items move only within their section`() {
         val source = "# A\n- [ ] a\n\n- [ ] b\n# B\n- [ ] c\n  note\n- [ ] d\n  - [ ] e\n  - [ ] f\n- [ ] g"
         val editor = ItemEditor(ChecklistDocument(source))
-        assertEquals(listOf(0, 0, 1, 2, 3, 3, 4), editor.groups)
-        assertEquals(listOf(0, 0, 0, 0, 1, 1, 0), editor.depths)
+        assertEquals(listOf(0, 0, 1, 1, 2, 2, 1), editor.groups)
+        val items = ChecklistDocument(source).items
+        assertEquals(listOf(0, 0, 0, 0, 1, 1, 0), items.map { it.depth })
+        assertEquals(listOf("A", "A", "B", "B", "B", "B", "B"), items.map { it.heading })
+        assertEquals(1, items.first { it.heading == "B" }.section - items.first().section)
+    }
+
+    @Test
+    fun `items move with everything below them`() {
+        val source = "9. [ ] a\n   - [x] b\n   note\n\n10. [ ] c\n    - [ ] d\n11. [ ] e\n"
+        assertEquals("9. [ ] c\n   - [ ] d\n\n10. [ ] a\n    - [x] b\n    note\n11. [ ] e\n", edit(source, 2, 3, 0, 1, 4))
+        assertEquals("9. [ ] e\n\n10. [ ] a\n    - [x] b\n    note\n11. [ ] c\n    - [ ] d\n", edit(source, 4, 0, 1, 2, 3))
+    }
+
+    @Test
+    fun `a dragged item takes the place of a whole block`() {
+        val draft = ListDraft.of("List", "- [ ] a\n- [ ] b\n  - [ ] c\n  - [ ] d\n- [ ] e\n# B\n- [ ] f")
+        fun order(changed: ListDraft?) = changed?.items?.joinToString("") { it.text }
+        assertEquals("abcdef", order(draft.dragged(0, 1)))
+        assertEquals("bcdaef", order(draft.dragged(0, 3)))
+        assertEquals("bcdeaf", order(draft.dragged(0, 4)))
+        assertEquals("abcdef", order(draft.dragged(0, 5)))
+        assertEquals("aebcdf", order(draft.dragged(4, 1)))
+        assertEquals("abdcef", order(draft.movedUp(3)))
+        assertEquals(null, draft.movedDown(4))
+        assertEquals(setOf(2, 3), draft.nestedIn(1))
+    }
+
+    @Test
+    fun `undoing a deletion keeps newer texts`() {
+        val draft = ListDraft.of("List", "- [ ] a\n  - [ ] b\n- [ ] c")
+        val deleted = draft.without(0)
+        assertEquals(listOf(0, 0), deleted.items.map { it.depth })
+        val restored = deleted.withText(2, "changed").first.withItemsOf(draft)
+        assertEquals(draft.withText(2, "changed").first, restored)
     }
 
     @Test
@@ -87,8 +126,13 @@ class ItemEditorTest {
             repeat(random.nextInt(6)) {
                 val key = draft.items.randomOrNull(random)?.key
                 draft = when (random.nextInt(4)) {
-                    0 -> draft.withNewItem(key).let { (added, new) -> added.withText(new, "new $new").first }
-                    1 -> draft.moved(random.nextInt(12), random.nextInt(12))
+                    0 -> (if (key == null) draft.withNewItem() else draft.withNewItem(key)).let { (added, new) -> added.withText(new, "new $new").first }
+                    1 -> when {
+                        key == null -> draft
+                        random.nextBoolean() -> draft.dragged(key, draft.items.random(random).key)
+                        random.nextBoolean() -> draft.movedUp(key) ?: draft
+                        else -> draft.movedDown(key) ?: draft
+                    }
                     2 -> if (key == null) draft else draft.without(key)
                     else -> if (key == null) draft else draft.withText(key, "changed $key").first
                 }
@@ -99,8 +143,10 @@ class ItemEditorTest {
             draft.items.zip(after.items).filter { it.first.index != null }.forEach { (item, saved) ->
                 assertEquals(source, before.items[checkNotNull(item.index)].isChecked, saved.isChecked)
             }
-            fun others(text: String) = text.lines().map { it.trim() }.filter { it.startsWith("#") || it.startsWith("note") }
-            assertEquals(source, others(source), others(after.source))
+            fun linesWith(text: String, start: String) = text.lines().map { it.trim() }.filter { it.startsWith(start) }
+            assertEquals(source, linesWith(source, "#"), linesWith(after.source, "#"))
+            // Notes move with their items
+            assertEquals(source, linesWith(source, "note").sorted(), linesWith(after.source, "note").sorted())
         }
     }
 
