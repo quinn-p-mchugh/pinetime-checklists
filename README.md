@@ -58,6 +58,8 @@ The app shows these steps too, with buttons to copy the values. In Gadgetbridge,
 
 ## Security
 
+Pair the watch with the code it shows. From then on, the watch exchanges checklists only over connections that are encrypted with a key from such a pairing. Until a phone has paired, any Bluetooth device nearby can read and replace the lists on the watch.
+
 Gadgetbridge does not prove to the app that a message comes from it. The app only listens to the Bluetooth address of your watch, and asks before it switches to another one. An app on the phone that knows that address could still imitate the watch and check or uncheck items, also in the history of the last 14 days. It could not read your lists or change anything else.
 
 ## Build
